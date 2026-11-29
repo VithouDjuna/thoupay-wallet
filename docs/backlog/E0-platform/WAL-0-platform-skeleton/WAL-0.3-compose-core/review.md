@@ -3,6 +3,10 @@
 ## Design: ✅ Approved (2026-11-29)
 Built step by step and decided along the way (agreed 2026-11-28). Decisions recorded in `design.md` (local, git-ignored).
 
+## ✅ Approved (2026-11-29, PR #14 @ b833b52)
+CI green (`changes`, `backend`, `verify`). All Must fix + Should fix done and proved. Also missing + nits = optional follow-ups.
+Merge: mark ready, **squash** as `chore(WAL-0.3): Docker Compose core profile` (no full stop).
+
 ## Code review, round 1 (2026-11-29, [PR #14](https://github.com/VithouDjuna/thoupay-wallet/pull/14) @ adeb202)
 CI green (`changes`, `backend`, `verify`). AC 1–4 ✅ proved in chat (proofs in the PR body).
 
