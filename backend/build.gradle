@@ -14,6 +14,11 @@ java {
     }
 }
 
+ext {
+    set('springCloudVersion', "2026.0.0")
+}
+
+
 repositories {
     mavenCentral()
 }
@@ -21,6 +26,7 @@ repositories {
 tasks.named('test') {
     maxHeapSize = '512m'
     useJUnitPlatform()
+    systemProperty 'spring.cloud.vault.enabled', 'false'
 }
 tasks.named('bootRun') {
     jvmArgs = ['-Xmx512m']
@@ -53,10 +59,14 @@ dependencies {
 
     // Spring Doc
     implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:3.0.3'
+
+    //Spring Cloud
+    implementation 'org.springframework.cloud:spring-cloud-starter-vault-config'
 }
 
 dependencyManagement {
     imports {
         mavenBom 'org.springframework.modulith:spring-modulith-bom:2.2.0'
+        mavenBom "org.springframework.cloud:spring-cloud-dependencies:${springCloudVersion}"
     }
 }

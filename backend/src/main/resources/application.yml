@@ -12,6 +12,11 @@ spring:
     locations:
       - db/migration
     clean-disabled: true
+  config:
+    import: "optional:vault://"
+  cloud:
+    vault:
+      uri: http://localhost:8200
 management:
   endpoints:
     web:
