@@ -12,10 +12,22 @@ Ticket: `docs/backlog/E0-platform/WAL-0-platform-skeleton/WAL-0.4-vault-secrets-
   (Spring Cloud Vault default = app name; keys map straight to properties). Developer first chose `secret/thoupay/datasource` ("group per topic"),
   then switched: convention over configuration, no extra Spring config, easy to remember. Values match `.env` (checked without printing).
 
-### Next step
-1. Add Spring Cloud Vault starter + Spring Cloud BOM to `backend/build.gradle`, build green.
-2. App reads the secret (first with a token from env), then decide the auth method (Q3: root vs app token/AppRole), startup ordering (AC 2),
-   script that configures Vault (enable kv, put secret, policy), health groups (AC 3: planted liveness flaw, let them decide), Testcontainers Vault test (AC 4).
+- **App reads DB creds from Vault ✅ (committed `8d8ca0c`):** `spring-cloud-starter-vault-config` + Spring Cloud BOM `2026.0.0`;
+  `spring.config.import: "optional:vault://"`, `spring.cloud.vault.uri: http://localhost:8200`. Tests: `systemProperty 'spring.cloud.vault.enabled', 'false'`
+  on the Gradle `test` task (covers `ModularityTest`, which doesn't use `@FullContextTest`). Developer chose "Vault off in tests" (A); Claude added speed/focus/CI reasons.
+  **Proved:** IntelliJ run config has no `SPRING_DATASOURCE_USERNAME/PASSWORD`, only URL + `SPRING_CLOUD_VAULT_TOKEN` (root, for now) → app starts.
+  Mistakes met: first put `enabled: false` in **main** `application.yml` (build green for the wrong reason, "green ≠ correct"); `vault://` without `optional:`
+  fails when Vault is disabled. Read the last `Caused by` + last stack line (it was `ModularityTest`, not the app).
+  **Found on their own by debugging:** Spring Cloud Vault doesn't fail fast by default (sealed Vault → confusing DB error later); default URI scheme is `https`.
+  Commit message says `feat`; WAL-0.3 rule was `chore` for infra/tooling. Fine either way, mention once.
+
+### Next step (start here tomorrow)
+1. AC 2: fail fast or retry when Vault is down/sealed? They already saw the silent default. Let them decide + number of seconds; then prove with Vault stopped
+   and sealed, log must say why. Also ask: what does `optional:` do when Vault is enabled but down?
+2. Q3 auth method: app uses the **root** token now. Ask why that's bad → app token / AppRole + a policy that can only read `secret/data/thoupay-wallet`.
+3. Script that configures Vault (enable kv, put secret, policy, app token), no hand-typed commands (ticket scope).
+4. Health groups (AC 3): planted liveness flaw, let them decide first. 5. Testcontainers Vault test (AC 4). 6. ADR + runbook (sealed/empty Vault).
+- `uri` is hard-coded to localhost: override by env in k8s later.
 
 ## WAL-0.3 ✅ merged 2026-11-29 (PR #14, `31921e6`, approved in 1 review round)
 - Postgres `18.1-alpine` (+ DB `thoupay_auth` for Keycloak), Keycloak `26.8.2` (1G), Vault `2.2.2` (normal mode, raft at `/vault/file`, `disable_mlock`,
