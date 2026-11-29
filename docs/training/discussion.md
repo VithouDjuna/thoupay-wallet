@@ -78,8 +78,15 @@ Branch `feature/WAL-0.3-compose-core`. File: `infra/compose/docker-compose.yaml`
   Leftover: old Flyway table + `pay_wallet` schema in the `postgres` database (harmless, can drop).
   Learned: `psql -c` = run one query; one server holds several databases.
 
+- **AC 4 ✅ passed:** first snapshot ~640 MiB total, but Keycloak at 498.6/512 MiB (97%). Developer spotted it. Learned: over limit = OOMKilled (137);
+  no `restart:` set (default `no`) → stays stopped; restart alone = crash loop (CrashLoopBackOff). Developer proposed Keycloak 1 GiB ✅ and Postgres 512→128;
+  Claude pushed back on Postgres (idle 93 MiB ≠ peak, default `shared_buffers` 128 MB, DB OOM takes everything down, not needed: 1664 MiB fits). Kept 512M.
+  After `up -d` (recreates only changed containers): auth 625/1024, db 93/512, secret 45/128 → ~763 MiB total, limits sum 1664 MiB.
+  **Drill seed:** Keycloak grew from 499 to 625 MiB just because the limit grew (JVM sizes heap from the container limit). Don't explain; use in the heap drill.
+  Restart policy not decided; mention in review as a Should-fix question, not a blocker.
+
 ### Next step
-1. AC 4: `docker stats` total < 2 GB. Then AC 3 runbook section (start/stop/reset, logs, usual failures, Vault init/unseal),
+1. AC 3 runbook section in `docs/runbooks/local-platform.md` (start/stop/reset, logs, usual failures, Vault init/unseal),
    then write `design.md` from what was learned (Decisions: Keycloak DB, mlock, placeholders, AC 1 change, app on host vs compose, port in use).
 
 ### Small leftovers
