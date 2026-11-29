@@ -37,9 +37,18 @@ Branch `feature/WAL-0.3-compose-core`. File: `infra/compose/docker-compose.yaml`
   Initially thought the backend calls Keycloak per request (corrected). Not yet: login flow/PKCE details, the issuer trap (WAL-0.5 Q1),
   Spring role mapping (WAL-0.5).
 
+- **Vault (in progress, not committed yet):** `hashicorp/vault:2.2.2`, `thoupay-secret`, 128M, `8200:8200`, `command: server`,
+  bind mount `./vault/config.hcl:/vault/config/config.hcl:ro`, named volume `vaultdata:/vault/file`.
+  `config.hcl`: `ui`, `api_addr`/`cluster_addr` (top level), `disable_mlock = true`, tcp listener `[::]:8200` TLS off, `storage "raft"` path `/vault/file`.
+  Running: `vault status` = Initialized false, Sealed true. Problems met and fixed: mlock must be set (chose `true`: local, raft, small memory → **Decision for design.md**);
+  `/vault/data` permission denied (new folder owned by root, Vault runs as `vault`) → used `/vault/file` + deleted the empty old volume.
+  Learned: HCL = Vault's config format; 8200 clients vs 8201 Vault-to-Vault; raft vs file (kept simple: both save to a folder);
+  bind mount ("use my file") vs named volume ("Docker, keep this for me"); `:ro`; image default = dev mode; mlock/swap (desk + filing cabinet analogy worked);
+  `VAULT_ADDR` (CLI defaults to https).
+
 ### Next step
-1. Vault in **normal mode**: pinned `hashicorp/vault` tag, profile, limit, config file (storage + listener + ui), volume,
-   init by hand once, unseal, healthcheck = unsealed (prove it fails while sealed), then the unseal script. Follow `vault-basics.md` Part 13.
+1. Vault: `vault operator init` (1 share / threshold 1, save key + root token in `.env`), unseal, healthcheck = unsealed
+   (prove it fails while sealed), then the unseal script. Follow `vault-basics.md` Part 13.
 3. `observability` / `messaging` placeholders, AC 1 clean-clone test (< 3 min), AC 2 app + Flyway against compose Postgres,
    AC 4 `docker stats` total < 2 GB, runbook section, then write `design.md` from what was learned.
 
