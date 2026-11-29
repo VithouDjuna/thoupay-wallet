@@ -16,8 +16,8 @@ dist/
 
 # Env / secrets (secrets live in Vault, never in git)
 .env
-.env.*
-!.env.example
+backend/.env
+infra/compose/.env
 *.pem
 *.key
 
@@ -44,4 +44,3 @@ Thumbs.db
 /docs/backlog/E0-platform/WAL-0-platform-skeleton/WAL-0.2-ci-pipeline/prep.md
 /docs/backlog/E0-platform/WAL-0-platform-skeleton/WAL-0.2-ci-pipeline/review.md
 /docs/feedback/WAL-0.1-retro.md
-infra/compose/.env
