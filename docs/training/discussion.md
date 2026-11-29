@@ -63,8 +63,13 @@ Branch `feature/WAL-0.3-compose-core`. File: `infra/compose/docker-compose.yaml`
 - **Placeholders dropped (developer's pushback, accepted by PO):** Compose has no empty profiles; adding them with real services
   in WAL-0.6/0.7/Phase 4 avoids confusing the team. Ticket updated. Decision for design.md.
 
+- **AC 1 test (clean, `down -v` + `up -d`):** Postgres + Keycloak healthy, Vault unhealthy (uninitialized + sealed), as expected.
+  Developer chose option A (change the AC: healthy after `up -d` + documented init/unseal). Reason: each teammate's Vault makes its own key/token,
+  a person must save them. Claude added: auto-init (C) would store the unseal key automatically = what Vault protects. Ticket AC 1 updated.
+  Decision for design.md. Note: `down -v` wiped Vault, so the old key/token in `.env` are dead; re-init needed.
+
 ### Next step
-1. AC 1 clean-clone test (< 3 min), then raise the Vault-sealed conflict.
+1. Re-init + unseal Vault, update `.env`; confirm all 3 healthy. Measure the time for AC 1.
 3. `observability` / `messaging` placeholders, AC 1 clean-clone test (< 3 min), AC 2 app + Flyway against compose Postgres,
    AC 4 `docker stats` total < 2 GB, runbook section, then write `design.md` from what was learned.
 

@@ -23,6 +23,8 @@ One command starts PostgreSQL, Keycloak and Vault locally, and the app connects 
 
 ## Acceptance criteria
 1. On a clean clone, after `docker compose --profile core up -d`, every container is `healthy` within 3 minutes.
+   Changed 2026-11-29 (developer's pushback): Vault in normal mode starts uninitialized and sealed, so it counts as `healthy`
+   after `up -d` **plus** the documented first-time init and unseal steps in the runbook. Postgres and Keycloak: after `up -d` alone.
 2. The app from WAL-0.1 starts against this PostgreSQL, and Flyway runs.
 3. Running `docker compose down` and then `up` keeps the data, and `down -v` resets everything. Both are in the runbook.
 4. The `core` profile uses less than 2 GB of memory (`docker stats`).
