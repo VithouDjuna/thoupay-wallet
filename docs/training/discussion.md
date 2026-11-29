@@ -26,6 +26,10 @@ Branch `feature/WAL-0.3-compose-core`. File: `infra/compose/docker-compose.yaml`
   (PIN = unseal key, Face ID = token, each app decides what you may open = policy). Understood: encrypt, sealed, init (once, key shown once),
   unseal (every start), token, policy, dev vs normal mode. Not yet: Spring Cloud Vault + how the app gets its token (WAL-0.4), Keycloak (WAL-0.5).
   Learning finished for now; development resumed.
+- **Docker concepts in chat** (2026-11-29): the developer uses Docker daily but couldn't explain it. What worked: Java (image = class,
+  container = object, volume = a reference to data outside the object) and rooms in a house (network = hallway with door names,
+  port = window to the outside). Too abstract / didn't land: VM comparison tables, food-court story, Dockerfile→image→container chain.
+  Can now explain image, container, volume, network, ports, and why IntelliJ uses `localhost:5432` but Keycloak uses `postgres:5432`.
 
 ### Next step
 1. Vault in **normal mode**: pinned `hashicorp/vault` tag, profile, limit, config file (storage + listener + ui), volume,
