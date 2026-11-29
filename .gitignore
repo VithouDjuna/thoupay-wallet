@@ -16,7 +16,8 @@ dist/
 
 # Env / secrets (secrets live in Vault, never in git)
 .env
-backend/.env
+.env.*
+!.env.example,
 infra/compose/.env
 *.pem
 *.key
