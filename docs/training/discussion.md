@@ -52,8 +52,16 @@ Branch `feature/WAL-0.3-compose-core`. File: `infra/compose/docker-compose.yaml`
   Learned: exit codes / `echo $?`; healthcheck runs inside the container like `docker exec`; `CMD` = you split words, `CMD-SHELL` = `sh -c` splits;
   `bash -c` = "run this text"; quotes glue words into one item ("executable file not found in $PATH"). Hands-on `docker exec` experiments made it click.
 
+- **Unseal script done + committed by developer:** `infra/compose/vault/unseal.sh` = `source "$(dirname "$0")/../.env"` + `docker exec -it thoupay-secret vault operator unseal ${VAULT_UNSEAL_KEY}`.
+  Run on the laptop (Git Bash), not in the container. Proved: unseals; works from repo root too. `.env.example` has `VAULT_UNSEAL_KEY=`, `VAULT_ROOT_TOKEN=`.
+  Mistakes met and fixed: tried `entrypoint: ['sh','unseal.sh']` (replaces the image entrypoint, Vault never starts; unseal must come after start, from outside);
+  `source .env` under `sh` searches `$PATH` (needs a `/`); `../.env` is relative to the current folder, not the script.
+  Nit for review: `-it` not needed in a script.
+- **Open for AC 1 (raise when we get there):** on a clean clone Vault is uninitialized + sealed, so it can't be `healthy` within 3 min
+  without manual init/unseal. Let the developer spot the conflict and push back (AC wording vs reality).
+
 ### Next step
-1. Developer commits the Vault work. Then the unseal script (reads the key from `.env`). Follow `vault-basics.md` Part 13.
+1. `observability` / `messaging` empty placeholders.
 3. `observability` / `messaging` placeholders, AC 1 clean-clone test (< 3 min), AC 2 app + Flyway against compose Postgres,
    AC 4 `docker stats` total < 2 GB, runbook section, then write `design.md` from what was learned.
 
