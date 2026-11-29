@@ -22,9 +22,13 @@ Branch `feature/WAL-0.3-compose-core`. File: `infra/compose/docker-compose.yaml`
   Told them in chat; `vault-basics.md` Part 9 explains why their design is right.
 - They asked good questions: where `server -dev` comes from, and why Vault needs a listen address when Postgres/Keycloak didn't (default listen address differs per app).
 
-### Next step (when the developer is back from reading)
-1. Answer questions about the notes.
-2. Vault in **normal mode**: pinned `hashicorp/vault` tag, profile, limit, config file (storage + listener + ui), volume,
+- **Switched to learning by chat** (2026-11-29): the developer skips parts of long docs. Vault concepts taught in chat with a phone analogy
+  (PIN = unseal key, Face ID = token, each app decides what you may open = policy). Understood: encrypt, sealed, init (once, key shown once),
+  unseal (every start), token, policy, dev vs normal mode. Not yet: Spring Cloud Vault + how the app gets its token (WAL-0.4), Keycloak (WAL-0.5).
+  Learning finished for now; development resumed.
+
+### Next step
+1. Vault in **normal mode**: pinned `hashicorp/vault` tag, profile, limit, config file (storage + listener + ui), volume,
    init by hand once, unseal, healthcheck = unsealed (prove it fails while sealed), then the unseal script. Follow `vault-basics.md` Part 13.
 3. `observability` / `messaging` placeholders, AC 1 clean-clone test (< 3 min), AC 2 app + Flyway against compose Postgres,
    AC 4 `docker stats` total < 2 GB, runbook section, then write `design.md` from what was learned.
