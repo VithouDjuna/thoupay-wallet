@@ -71,10 +71,16 @@ Branch `feature/WAL-0.3-compose-core`. File: `infra/compose/docker-compose.yaml`
 - **AC 1 ✅ passed:** clean `down -v` + `up -d`: Postgres + Keycloak healthy (Keycloak slowest, ~1 min, observed via `docker ps`);
   Vault re-initialized (new key/token in `.env`) + `unseal.sh` → all 3 healthy. Paste this proof into the PR.
 
+- **AC 2 ✅ passed:** app started from IntelliJ; first it used the default `postgres` database (URL from the IntelliJ run config,
+  not in the repo). Caught by checking `flyway_schema_history` in `thoupay` (didn't exist). Developer changed the URL to `/thoupay`;
+  proof: `psql -d thoupay -c "select version, success from flyway_schema_history;"` → `1 | t`.
+  Developer is adding `backend/.env.example` (`SPRING_DATASOURCE_URL/USERNAME/PASSWORD`) + `.gitignore` changes, staged, not committed yet.
+  Leftover: old Flyway table + `pay_wallet` schema in the `postgres` database (harmless, can drop).
+  Learned: `psql -c` = run one query; one server holds several databases.
+
 ### Next step
-1. AC 2: the WAL-0.1 app starts against compose Postgres, Flyway runs. Then AC 3 (runbook), AC 4 (`docker stats` < 2 GB), runbook, design.md.
-3. `observability` / `messaging` placeholders, AC 1 clean-clone test (< 3 min), AC 2 app + Flyway against compose Postgres,
-   AC 4 `docker stats` total < 2 GB, runbook section, then write `design.md` from what was learned.
+1. AC 4: `docker stats` total < 2 GB. Then AC 3 runbook section (start/stop/reset, logs, usual failures, Vault init/unseal),
+   then write `design.md` from what was learned (Decisions: Keycloak DB, mlock, placeholders, AC 1 change, app on host vs compose, port in use).
 
 ### Small leftovers
 - Port `5432` is fixed (developer removed `${PG_PORT:-5432}`); revisit with the "port in use" edge case.
