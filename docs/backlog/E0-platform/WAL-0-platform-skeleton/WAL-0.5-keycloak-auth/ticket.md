@@ -21,6 +21,8 @@ Keycloak issues tokens, the API validates them and maps their roles, and both we
 - `GET /api/v1/me` returns the caller's `sub`, username and roles.
 - The 401 and 403 responses from Spring Security are `problem+json` too.
 - OpenAPI documents the bearer-token scheme, and Swagger UI can call `/api/v1/me` with a token.
+- Carried from the WAL-0.3 review (2026-11-29): Keycloak uses its own Postgres user `keycloak` that owns only `thoupay_auth`
+  (not the superuser `PG_USER`). Proof: as `keycloak`, `psql -d thoupay` is denied.
 
 ## Acceptance criteria
 1. `GET /api/v1/me`:

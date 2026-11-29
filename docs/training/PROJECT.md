@@ -12,7 +12,7 @@ Backend and infra: developer. Frontend: Claude.
 | [docs/roadmap.md](../roadmap.md) | Phases, incident drill list, portfolio deliverables |
 | [docs/backlog/README.md](../backlog/README.md) | Epics and tickets (ticket, review, frontend notes) |
 | [docs/decisions/](../decisions/) | Sprint 0 decisions and ADRs |
-| [docs/learning/](../learning/) | Learning notes: `wal-0.1-backend-skeleton-explained.md` (ticket walkthrough), `flyway-basics.md`, `testcontainers-basics.md`, `ci-basics.md` (WAL-0.2) |
+| [docs/learning/](../learning/) | Learning notes: `wal-0.1-backend-skeleton-explained.md` (ticket walkthrough), `flyway-basics.md`, `testcontainers-basics.md`, `ci-basics.md` (WAL-0.2), `keycloak-and-vault/` (WAL-0.3 to WAL-0.5) |
 | [docs/runbooks/](../runbooks/), [docs/postmortems/](../postmortems/) | Operations notes, incident write-ups |
 | [discussion.md](discussion.md) | Current open discussion with the tech lead |
 
@@ -22,13 +22,17 @@ Backend and infra: developer. Frontend: Claude.
 > Claude reads this at the start of every session. Chat history does not carry over between sessions,
 > so this file and `discussion.md` are the only memory that does.
 
-**Last updated:** 2026-11-27 (WAL-0.2 PR #10: AC 1 ✅, AC 2 code ✅ and waiting for merge + frontend-only PR proof, AC 3 not started. Details in `discussion.md`)
+**Last updated:** 2026-11-28 (WAL-0.2 ✅ done: PR #10 + chore PR #13 merged. Now WAL-0.3. Repo tidied: training files in `docs/training/`, `CLAUDE.md` in `.claude/`. Details in `discussion.md`)
 
 ### Current sprint and ticket
 - **Sprint 0** discussion is closed. All decisions are in `docs/decisions/sprint-0-decisions.md`.
 - **Current ticket:** WAL-0, Platform skeleton (`docs/backlog/E0-platform/WAL-0-platform-skeleton/ticket.md`), given 2026-11-24.
   - Split into 7 sub-tickets (WAL-0.1 … WAL-0.7), each with its own design, review and PR (design step back since D31, 2026-11-26). Story target: Sun 2026-12-06.
-  - **Now:** WAL-0.2 CI pipeline (given 2026-11-26). **Design ✅ approved 2026-11-26** (round 1, done by chat discussion: 6 questions one at a time, Claude wrote the answers into `design.md`). Next: developer implements on `feature/WAL-0.2-ci-pipeline`. Lesson: written design templates overwhelmed the developer (frustrated after the first Q1 attempt); one small question at a time, explaining each concept **before** asking, worked. They needed secrets and the AC 1/AC 2 conflict explained from zero before they could decide. WAL-0.1 merged as `683dea5` after 8 rounds, but merged with the Testcontainers blocker unfixed (tests silently used the local DB via `SPRING_DATASOURCE_*` env vars; main red without them). Fix landed as PR #2 (`@FullContextTest` meta-annotation imports `PostgresTestConfiguration`); approved 2026-11-26 round 9, verified green with no env vars on a Testcontainers DB. Follow-ups carried: heap + Flyway-lock Decisions and schema layout → WAL-1; runbook, ADR-000, AC 7, T5 → WAL-0.7. New merge gate: green build + ACs + short Decisions; everything else = follow-ups.
+  - **Now:** WAL-0.3 Docker Compose `core` profile. 2026-11-29: built (Postgres, Keycloak, Vault normal mode + unseal script), AC 1–4 proved,
+    2 good pushbacks (empty profiles, AC 1 vs sealed Vault), runbook written. Draft PR #14, review round 1 in `review.md` (Must fix = PR body + title only). Details in `discussion.md`.
+  - **WAL-0.2 ✅ done 2026-11-28:** PR #10 (`944d346`) + chore PR #13. AC 3: 1m 2s → 45s with cache restored. Test PR #12 was merged by mistake (harmless comment on `main`).
+    Working agreements: one step at a time in chat; Claude commits its own docs edits; docs ride in the ticket's PR.
+  - WAL-0.2 history: CI pipeline (given 2026-11-26). **Design ✅ approved 2026-11-26** (round 1, done by chat discussion: 6 questions one at a time, Claude wrote the answers into `design.md`). Next: developer implements on `feature/WAL-0.2-ci-pipeline`. Lesson: written design templates overwhelmed the developer (frustrated after the first Q1 attempt); one small question at a time, explaining each concept **before** asking, worked. They needed secrets and the AC 1/AC 2 conflict explained from zero before they could decide. WAL-0.1 merged as `683dea5` after 8 rounds, but merged with the Testcontainers blocker unfixed (tests silently used the local DB via `SPRING_DATASOURCE_*` env vars; main red without them). Fix landed as PR #2 (`@FullContextTest` meta-annotation imports `PostgresTestConfiguration`); approved 2026-11-26 round 9, verified green with no env vars on a Testcontainers DB. Follow-ups carried: heap + Flyway-lock Decisions and schema layout → WAL-1; runbook, ADR-000, AC 7, T5 → WAL-0.7. New merge gate: green build + ACs + short Decisions; everything else = follow-ups.
   - Round 5 (head a58315e): container blocker fixed and verified (`@IntegrationTest` meta-annotation imports the config; Flyway hits the
     Testcontainers DB). But the build is red, 2/2 tests failing (verified by running it): no V1 migration exists (never committed, deleted
     locally after the round-4 "V1 may not need CREATE SCHEMA" hint), and the AC 2 boundary violation was committed instead of reverted.
