@@ -85,8 +85,12 @@ Branch `feature/WAL-0.3-compose-core`. File: `infra/compose/docker-compose.yaml`
   **Drill seed:** Keycloak grew from 499 to 625 MiB just because the limit grew (JVM sizes heap from the container limit). Don't explain; use in the heap drill.
   Restart policy not decided; mention in review as a Should-fix question, not a blocker.
 
+- **AC 3 runbook ✅ written by Claude** (developer asked: "pls do this for me"): `docs/runbooks/local-platform.md` → "Docker Compose: start, stop and reset"
+  (first time + Vault init/unseal, daily commands + data table, inspect commands, usual failures from this session).
+
 ### Next step
-1. AC 3 runbook section in `docs/runbooks/local-platform.md` (start/stop/reset, logs, usual failures, Vault init/unseal),
+0. Developer commits: Keycloak `1024M` in compose, `backend/.env.example`, `.gitignore` changes.
+1. (done) AC 3 runbook section in `docs/runbooks/local-platform.md` (start/stop/reset, logs, usual failures, Vault init/unseal),
    then write `design.md` from what was learned (Decisions: Keycloak DB, mlock, placeholders, AC 1 change, app on host vs compose, port in use).
 
 ### Small leftovers
