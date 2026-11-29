@@ -9,3 +9,4 @@
 ## Merging
 - Squash merge only. The PR title becomes the commit message: `feat(WAL-x.y): ...`, `fix(WAL-x.y): ...`, `chore(WAL-x.y): ...`.
 - `main` is protected: CI must be green and the branch must be up to date.
+1
