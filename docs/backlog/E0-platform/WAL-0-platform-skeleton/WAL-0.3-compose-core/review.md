@@ -12,8 +12,8 @@ CI green (`changes`, `backend`, `verify`). AC 1–4 ✅ proved in chat (proofs i
 - Spotted Keycloak at 97 % of its limit yourself, and the fix was memory, not a restart policy.
 
 ### Must fix (merge gate)
-- [ ] PR #14 body: no `Refs`, no Decisions. `design.md` is git-ignored, so the PR is the only place a reviewer sees them. → Do: add `Refs WAL-0.3` + 3–5 one-line Decisions (Keycloak DB on the same Postgres, Vault normal mode + manual init, `disable_mlock`, Keycloak 1G, AC 1 / profiles pushback). Remove "(paste into the PR)" from the heading. ✔ Proof: the PR page.
-- [ ] PR #14 title: `feat(WAL-0.3): design: Docker Compose…`. It's infra, and not only design. → Do: `chore(WAL-0.3): Docker Compose core profile`. Squash merge with that title. ✔ Proof: one commit on `main` with that message.
+- [x] (2026-11-29: Refs + Decisions table added; copied from design.md, not own words, OK for the gate.) PR #14 body: no `Refs`, no Decisions. `design.md` is git-ignored, so the PR is the only place a reviewer sees them. → Do: add `Refs WAL-0.3` + 3–5 one-line Decisions (Keycloak DB on the same Postgres, Vault normal mode + manual init, `disable_mlock`, Keycloak 1G, AC 1 / profiles pushback). Remove "(paste into the PR)" from the heading. ✔ Proof: the PR page.
+- [x] (2026-11-29: renamed to `chore(WAL-0.3): Docker Compose core profile`. Claude admitted WAL-0.2 used `feat` for CI; rule now: `chore` for infra/tooling.) PR #14 title: `feat(WAL-0.3): design: Docker Compose…`. It's infra, and not only design. → Do: `chore(WAL-0.3): Docker Compose core profile`. Squash merge with that title. ✔ Proof: one commit on `main` with that message.
 
 ### Should fix
 - [ ] `infra/compose/docker-compose.yaml:10,38,65`: ports are published on **all** network interfaces. On café Wi-Fi anyone can reach Vault (TLS off) and Postgres. → Do: `127.0.0.1:8200:8200` (same for 5432 and 8000). ✔ Proof: `docker ps` shows `127.0.0.1:8200->8200/tcp`.
