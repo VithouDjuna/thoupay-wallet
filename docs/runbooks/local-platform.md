@@ -62,3 +62,60 @@ Where: GitHub → **Settings** → **Rules** → **Rulesets** → `protect-main`
 1. Change it in GitHub.
 2. Export it again: Rulesets → `protect-main` → **⋯** → **Export ruleset**.
 3. Replace `docs/runbooks/protect-main.json` with the export and commit it.
+
+---
+
+## Docker Compose: start, stop and reset
+
+Run every command from `infra/compose`. The `core` profile starts PostgreSQL (`thoupay-db`), Keycloak (`thoupay-auth`)
+and Vault (`thoupay-secret`).
+
+### First time on a new machine
+1. Copy `.env.example` to `.env` and fill in the values (`.env` is ignored by Git, never commit it).
+2. Start everything:
+   ```bash
+   docker compose --profile core up -d
+   ```
+   Postgres and Keycloak become `healthy` in about 1 minute. Vault stays `unhealthy`: it is new and sealed.
+3. Set up Vault **once** (the key and token are shown only once, copy them right away):
+   ```bash
+   docker exec thoupay-secret vault operator init -key-shares=1 -key-threshold=1
+   ```
+   Put `Unseal Key 1` in `.env` as `VAULT_UNSEAL_KEY` and `Initial Root Token` as `VAULT_ROOT_TOKEN`.
+4. Unseal Vault (Git Bash, from anywhere):
+   ```bash
+   sh infra/compose/vault/unseal.sh
+   ```
+5. Check: `docker ps` shows all 3 as `healthy`.
+
+### Daily use
+| Command | What happens | Data |
+|---|---|---|
+| `docker compose --profile core up -d` | Starts the containers. After a file change, recreates only the changed ones | Kept |
+| `docker compose --profile core down` | Stops and removes the containers | **Kept** (in the volumes `pgdata`, `vaultdata`) |
+| `docker compose --profile core down -v` | Stops, removes the containers **and the volumes** | **Deleted**: tables, Keycloak users, Vault secrets |
+
+- After every start or restart, Vault is sealed again: run `sh infra/compose/vault/unseal.sh`.
+- After `down -v`, your Vault key and token in `.env` are dead. Do "First time" steps 3 and 4 again.
+- Never run `down -v` on data you want to keep.
+
+### See what a container is doing
+| Need | Command |
+|---|---|
+| Status of all containers | `docker ps` |
+| Logs of one container (live) | `docker logs -f thoupay-auth` |
+| Why a container is `unhealthy` | `docker inspect --format "{{json .State.Health}}" thoupay-secret` (last 5 checks, exit code + output) |
+| Memory use | `docker stats --no-stream` |
+| Vault state | `docker exec thoupay-secret vault status` (`Sealed true` = run the unseal script) |
+| Run SQL | `docker exec thoupay-db psql -U <PG_USER> -d thoupay -c "select 1;"` |
+
+### Usual failures
+| What you see | Cause | Fix |
+|---|---|---|
+| `thoupay-secret` `unhealthy` after a restart | Vault is sealed (normal after every start) | `sh infra/compose/vault/unseal.sh` |
+| Unseal fails with an invalid key | Volume was reset (`down -v`), the key in `.env` is from the old Vault | Init again ("First time" steps 3 and 4) |
+| Unseal script: `source: .env: file not found` | Old script version without a path | Script line 1 must be `source "$(dirname "$0")/../.env"` |
+| Vault log: `open /vault/data/node-id: permission denied` | Volume mounted on a folder owned by `root` | Mount and raft `path` must both be `/vault/file` |
+| A container shows `Exited (137)` | OOMKilled: it went over its memory limit | `docker stats --no-stream`; raise the limit from peak use + headroom, not from one idle snapshot |
+| `port is already allocated` on `up` | Another program or old container uses 5432, 8000 or 8200 | `docker ps -a` and stop the old container (for example `thoupaydb`), or stop the local program |
+| App starts but `flyway_schema_history` is missing in `thoupay` | The app's URL points at another database (for example `/postgres`) | `SPRING_DATASOURCE_URL` must end with `/thoupay` (see `backend/.env.example`) |
