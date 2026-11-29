@@ -60,8 +60,11 @@ Branch `feature/WAL-0.3-compose-core`. File: `infra/compose/docker-compose.yaml`
 - **Open for AC 1 (raise when we get there):** on a clean clone Vault is uninitialized + sealed, so it can't be `healthy` within 3 min
   without manual init/unseal. Let the developer spot the conflict and push back (AC wording vs reality).
 
+- **Placeholders dropped (developer's pushback, accepted by PO):** Compose has no empty profiles; adding them with real services
+  in WAL-0.6/0.7/Phase 4 avoids confusing the team. Ticket updated. Decision for design.md.
+
 ### Next step
-1. `observability` / `messaging` empty placeholders.
+1. AC 1 clean-clone test (< 3 min), then raise the Vault-sealed conflict.
 3. `observability` / `messaging` placeholders, AC 1 clean-clone test (< 3 min), AC 2 app + Flyway against compose Postgres,
    AC 4 `docker stats` total < 2 GB, runbook section, then write `design.md` from what was learned.
 
