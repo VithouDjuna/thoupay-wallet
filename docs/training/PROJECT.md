@@ -12,7 +12,7 @@ Backend and infra: developer. Frontend: Claude.
 | [docs/roadmap.md](../roadmap.md) | Phases, incident drill list, portfolio deliverables |
 | [docs/backlog/README.md](../backlog/README.md) | Epics and tickets (ticket, review, frontend notes) |
 | [docs/decisions/](../decisions/) | Sprint 0 decisions and ADRs |
-| [docs/learning/](../learning/) | Learning notes: `wal-0.1-backend-skeleton-explained.md` (ticket walkthrough), `flyway-basics.md`, `testcontainers-basics.md`, `ci-basics.md` (WAL-0.2) |
+| [docs/learning/](../learning/) | Learning notes: `wal-0.1-backend-skeleton-explained.md` (ticket walkthrough), `flyway-basics.md`, `testcontainers-basics.md`, `ci-basics.md` (WAL-0.2), `keycloak-and-vault/` (WAL-0.3 to WAL-0.5) |
 | [docs/runbooks/](../runbooks/), [docs/postmortems/](../postmortems/) | Operations notes, incident write-ups |
 | [discussion.md](discussion.md) | Current open discussion with the tech lead |
 
