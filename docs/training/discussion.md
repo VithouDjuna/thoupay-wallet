@@ -100,8 +100,15 @@ Branch `feature/WAL-0.3-compose-core`. File: `infra/compose/docker-compose.yaml`
   Should fix: ports on `127.0.0.1`, `pg_isready -h 127.0.0.1` (init race), Keycloak own DB user (can be WAL-0.5), `unseal.sh` hardening, `.gitignore` `.env.*` revert (asked why).
   Note: `gh` CLI is not installed; Claude read the PR via the public GitHub API (PowerShell `Invoke-RestMethod`).
 
+- **Review round 1 worked through (2026-11-29), all Must + Should fix done**, each proved: PR body/title; ports on `127.0.0.1` (curl LAN ip fails);
+  `pg_isready -h 127.0.0.1` (saw the socket file; only `pgdata` removed to test first start); Keycloak DB user → WAL-0.5 scope; `unseal.sh`
+  (shebang, `:?` guard, no `-it`, quoted; extra `}` bug found); `.gitignore` restored (comma bug caught with `check-ignore --no-index`).
+  Analogies that worked: restaurant back door vs front door (socket vs TCP), window facing street vs own room (0.0.0.0 vs 127.0.0.1).
+  PR body Decisions were copied from design.md word for word (OK for the gate; watch "own words" next time).
+  Open: `.env` has `PG_PORT=5433` again (asked twice, no answer). Also-missing/nits left as optional follow-ups.
+
 ### Next step
-1. Go through `review.md` with the developer **one finding at a time** (start with Must fix), they fix, Claude checks each. Then squash merge → WAL-0.4.
+1. Developer pushes (11 commits ahead), CI green, marks PR #14 ready, squash merges as `chore(WAL-0.3): Docker Compose core profile`. Then WAL-0.4.
 
 ### Small leftovers
 - WAL-0.5 ticket/design Q1 mention `localhost:8080` for Keycloak; it's now on `8000`. Fix the wording when WAL-0.5 starts.
