@@ -84,7 +84,7 @@ and Vault (`thoupay-secret`).
    Put `Unseal Key 1` in `.env` as `VAULT_UNSEAL_KEY` and `Initial Root Token` as `VAULT_ROOT_TOKEN`.
 4. Unseal Vault (Git Bash, from anywhere):
    ```bash
-   sh infra/compose/vault/unseal.sh
+   bash infra/compose/vault/unseal.sh
    ```
 5. Check: `docker ps` shows all 3 as `healthy`.
 
@@ -95,7 +95,7 @@ and Vault (`thoupay-secret`).
 | `docker compose --profile core down` | Stops and removes the containers | **Kept** (in the volumes `pgdata`, `vaultdata`) |
 | `docker compose --profile core down -v` | Stops, removes the containers **and the volumes** | **Deleted**: tables, Keycloak users, Vault secrets |
 
-- After every start or restart, Vault is sealed again: run `sh infra/compose/vault/unseal.sh`.
+- After every start or restart, Vault is sealed again: run `bash infra/compose/vault/unseal.sh`.
 - After `down -v`, your Vault key and token in `.env` are dead. Do "First time" steps 3 and 4 again.
 - Never run `down -v` on data you want to keep.
 
@@ -112,9 +112,10 @@ and Vault (`thoupay-secret`).
 ### Usual failures
 | What you see | Cause | Fix |
 |---|---|---|
-| `thoupay-secret` `unhealthy` after a restart | Vault is sealed (normal after every start) | `sh infra/compose/vault/unseal.sh` |
+| `thoupay-secret` `unhealthy` after a restart | Vault is sealed (normal after every start) | `bash infra/compose/vault/unseal.sh` |
 | Unseal fails with an invalid key | Volume was reset (`down -v`), the key in `.env` is from the old Vault | Init again ("First time" steps 3 and 4) |
-| Unseal script: `source: .env: file not found` | Old script version without a path | Script line 1 must be `source "$(dirname "$0")/../.env"` |
+| Unseal script: `source: not found` or `.env: file not found` | Started with `sh` (no `source` on Ubuntu) or an old script version | Run it with `bash`; the `source` line must be `source "$(dirname "$0")/../.env"` |
+| Unseal script: `VAULT_UNSEAL_KEY: missing in .env` | The key line in `.env` is empty or commented out | Fill in `VAULT_UNSEAL_KEY` (from the first init) |
 | Vault log: `open /vault/data/node-id: permission denied` | Volume mounted on a folder owned by `root` | Mount and raft `path` must both be `/vault/file` |
 | A container shows `Exited (137)` | OOMKilled: it went over its memory limit | `docker stats --no-stream`; raise the limit from peak use + headroom, not from one idle snapshot |
 | `port is already allocated` on `up` | Another program or old container uses 5432, 8000 or 8200 | `docker ps -a` and stop the old container (for example `thoupaydb`), or stop the local program. For Postgres you can also set `PG_PORT=5433` in `.env`, then change `SPRING_DATASOURCE_URL` to `localhost:5433` too |
