@@ -5,7 +5,7 @@ Branch `feature/WAL-0.3-compose-core`. File: `infra/compose/docker-compose.yaml`
 
 ### Done
 - **Postgres** (committed `12fbf33`): `postgres:18.1-alpine`, profile `core`, 512M limit, named volume `pgdata`,
-  credentials from ignored `.env` + committed `.env.example`, healthcheck `pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}`.
+  credentials from ignored `.env` + committed `infra/compose/.env.example`, healthcheck `pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}`.
   Proved: healthy; `down`/`up` keeps a test table, `down -v` removes it (AC 3 behaviour, runbook still to write). Uses ~60 MB.
 - **Keycloak** (committed `62965c0`): `keycloak/keycloak:26.8.2`, `start-dev`, port `8000:8080`, 512M limit,
   bootstrap admin from `.env`, `KC_HEALTH_ENABLED`, bash `/dev/tcp` healthcheck on port 9000 (proved it can fail).
@@ -53,7 +53,7 @@ Branch `feature/WAL-0.3-compose-core`. File: `infra/compose/docker-compose.yaml`
   `bash -c` = "run this text"; quotes glue words into one item ("executable file not found in $PATH"). Hands-on `docker exec` experiments made it click.
 
 - **Unseal script done + committed by developer:** `infra/compose/vault/unseal.sh` = `source "$(dirname "$0")/../.env"` + `docker exec -it thoupay-secret vault operator unseal ${VAULT_UNSEAL_KEY}`.
-  Run on the laptop (Git Bash), not in the container. Proved: unseals; works from repo root too. `.env.example` has `VAULT_UNSEAL_KEY=`, `VAULT_ROOT_TOKEN=`.
+  Run on the laptop (Git Bash), not in the container. Proved: unseals; works from repo root too. `infra/compose/.env.example` has `VAULT_UNSEAL_KEY=`, `VAULT_ROOT_TOKEN=`.
   Mistakes met and fixed: tried `entrypoint: ['sh','unseal.sh']` (replaces the image entrypoint, Vault never starts; unseal must come after start, from outside);
   `source .env` under `sh` searches `$PATH` (needs a `/`); `../.env` is relative to the current folder, not the script.
   Nit for review: `-it` not needed in a script.
