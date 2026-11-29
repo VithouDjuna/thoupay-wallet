@@ -4,9 +4,18 @@
 Branch `feature/WAL-0.4-vault-secrets-health`, created from `main` @ `31921e6`.
 Ticket: `docs/backlog/E0-platform/WAL-0-platform-skeleton/WAL-0.4-vault-secrets-health/ticket.md`.
 
+### Done so far (by hand, to learn; the ticket wants it scripted later)
+- `vault login` (root), `vault secrets list`: only built-in engines. `kv put` gave a misleading **403** (mount missing, not permissions):
+  proved with `vault token lookup` → `[root]`. Enabled `vault secrets enable -path=secret kv-v2`. Learned versions (`version 3`), `kv get`,
+  `kv metadata delete` (all versions) vs `kv delete` (latest only). UI exists at `http://localhost:8200`; CLI chosen because it can be scripted.
+- **Decision: secret path `secret/thoupay-wallet`** with keys `spring.datasource.username` / `spring.datasource.password`
+  (Spring Cloud Vault default = app name; keys map straight to properties). Developer first chose `secret/thoupay/datasource` ("group per topic"),
+  then switched: convention over configuration, no extra Spring config, easy to remember. Values match `.env` (checked without printing).
+
 ### Next step
-1. Start of ticket: answer in chat what we do / what to prepare / what to learn (no prep.md). Still to learn: Spring Cloud Vault and
-   how the app gets its Vault token. Root token is in `infra/compose/.env` (`VAULT_ROOT_TOKEN`).
+1. Add Spring Cloud Vault starter + Spring Cloud BOM to `backend/build.gradle`, build green.
+2. App reads the secret (first with a token from env), then decide the auth method (Q3: root vs app token/AppRole), startup ordering (AC 2),
+   script that configures Vault (enable kv, put secret, policy), health groups (AC 3: planted liveness flaw, let them decide), Testcontainers Vault test (AC 4).
 
 ## WAL-0.3 ✅ merged 2026-11-29 (PR #14, `31921e6`, approved in 1 review round)
 - Postgres `18.1-alpine` (+ DB `thoupay_auth` for Keycloak), Keycloak `26.8.2` (1G), Vault `2.2.2` (normal mode, raft at `/vault/file`, `disable_mlock`,
