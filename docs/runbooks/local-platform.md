@@ -117,5 +117,5 @@ and Vault (`thoupay-secret`).
 | Unseal script: `source: .env: file not found` | Old script version without a path | Script line 1 must be `source "$(dirname "$0")/../.env"` |
 | Vault log: `open /vault/data/node-id: permission denied` | Volume mounted on a folder owned by `root` | Mount and raft `path` must both be `/vault/file` |
 | A container shows `Exited (137)` | OOMKilled: it went over its memory limit | `docker stats --no-stream`; raise the limit from peak use + headroom, not from one idle snapshot |
-| `port is already allocated` on `up` | Another program or old container uses 5432, 8000 or 8200 | `docker ps -a` and stop the old container (for example `thoupaydb`), or stop the local program |
+| `port is already allocated` on `up` | Another program or old container uses 5432, 8000 or 8200 | `docker ps -a` and stop the old container (for example `thoupaydb`), or stop the local program. For Postgres you can also set `PG_PORT=5433` in `.env`, then change `SPRING_DATASOURCE_URL` to `localhost:5433` too |
 | App starts but `flyway_schema_history` is missing in `thoupay` | The app's URL points at another database (for example `/postgres`) | `SPRING_DATASOURCE_URL` must end with `/thoupay` (see `backend/.env.example`) |

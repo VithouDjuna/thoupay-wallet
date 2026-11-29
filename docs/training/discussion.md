@@ -88,13 +88,17 @@ Branch `feature/WAL-0.3-compose-core`. File: `infra/compose/docker-compose.yaml`
 - **AC 3 runbook ✅ written by Claude** (developer asked: "pls do this for me"): `docs/runbooks/local-platform.md` → "Docker Compose: start, stop and reset"
   (first time + Vault init/unseal, daily commands + data table, inspect commands, usual failures from this session).
 
+- **Edge cases answered:** app on host from IntelliJ (debugging); host = `localhost:5432`, in Compose = `postgres:5432`.
+  Port in use: first idea "change the port in the committed file" → asked about teammates → `"${PG_PORT:-5432}:5432"` + optional `PG_PORT` in `.env.example`.
+  First wrote `${PG_PORT}` without default (fixed). **Proved:** `PG_PORT=5433` → `docker ps` showed 5433; knew the datasource URL must change too; reverted. Runbook row updated.
+- Developer committed everything (`7336660`, `a6b7f25`, `a096d6b`, `0d2bdd6`). Nit: `7336660` message didn't match its diff (told them; later messages fine).
+  Review note: `.gitignore` swapped `.env.*` + `!.env.example` for `backend/.env` + `infra/compose/.env` (`.env` still ignored everywhere; `.env.local` etc. no longer).
+- **design.md complete** (Claude wrote it from the chats: decisions, AC proofs, risks). It is **git-ignored on purpose** (root `.gitignore`), so it's local only, not committed.
+
 ### Next step
-0. Developer commits: Keycloak `1024M` in compose, `backend/.env.example`, `.gitignore` changes.
-1. (done) AC 3 runbook section in `docs/runbooks/local-platform.md` (start/stop/reset, logs, usual failures, Vault init/unseal),
-   then write `design.md` from what was learned (Decisions: Keycloak DB, mlock, placeholders, AC 1 change, app on host vs compose, port in use).
+1. Developer opens the draft PR for WAL-0.3 with the self-check block (Refs, Decisions, pasted AC proofs from design.md). Then Claude reviews → `review.md`.
 
 ### Small leftovers
-- Port `5432` is fixed (developer removed `${PG_PORT:-5432}`); revisit with the "port in use" edge case.
 - WAL-0.5 ticket/design Q1 mention `localhost:8080` for Keycloak; it's now on `8000`. Fix the wording when WAL-0.5 starts.
 - AC 3 test PR #12 comment in `BackendApplication` on `main`: remove in a later code PR.
 - Old stopped containers (`thoupaydb`, random names) can be cleaned up.
