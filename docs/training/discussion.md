@@ -46,9 +46,14 @@ Branch `feature/WAL-0.3-compose-core`. File: `infra/compose/docker-compose.yaml`
   bind mount ("use my file") vs named volume ("Docker, keep this for me"); `:ro`; image default = dev mode; mlock/swap (desk + filing cabinet analogy worked);
   `VAULT_ADDR` (CLI defaults to https).
 
+- Vault init done (1 share / threshold 1, key + root token in `.env`). Restart → Initialized true (volume works), Sealed true.
+  `VAULT_ADDR: http://127.0.0.1:8200` in compose env. Healthcheck `['CMD', 'vault', 'status']` (exit 0 unsealed, 2 sealed, 1 error).
+  **Proved:** unhealthy while sealed, healthy after unseal, unhealthy again after restart.
+  Learned: exit codes / `echo $?`; healthcheck runs inside the container like `docker exec`; `CMD` = you split words, `CMD-SHELL` = `sh -c` splits;
+  `bash -c` = "run this text"; quotes glue words into one item ("executable file not found in $PATH"). Hands-on `docker exec` experiments made it click.
+
 ### Next step
-1. Vault: `vault operator init` (1 share / threshold 1, save key + root token in `.env`), unseal, healthcheck = unsealed
-   (prove it fails while sealed), then the unseal script. Follow `vault-basics.md` Part 13.
+1. Developer commits the Vault work. Then the unseal script (reads the key from `.env`). Follow `vault-basics.md` Part 13.
 3. `observability` / `messaging` placeholders, AC 1 clean-clone test (< 3 min), AC 2 app + Flyway against compose Postgres,
    AC 4 `docker stats` total < 2 GB, runbook section, then write `design.md` from what was learned.
 
