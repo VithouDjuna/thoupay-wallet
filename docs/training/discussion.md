@@ -68,8 +68,11 @@ Branch `feature/WAL-0.3-compose-core`. File: `infra/compose/docker-compose.yaml`
   a person must save them. Claude added: auto-init (C) would store the unseal key automatically = what Vault protects. Ticket AC 1 updated.
   Decision for design.md. Note: `down -v` wiped Vault, so the old key/token in `.env` are dead; re-init needed.
 
+- **AC 1 ✅ passed:** clean `down -v` + `up -d`: Postgres + Keycloak healthy (Keycloak slowest, ~1 min, observed via `docker ps`);
+  Vault re-initialized (new key/token in `.env`) + `unseal.sh` → all 3 healthy. Paste this proof into the PR.
+
 ### Next step
-1. Re-init + unseal Vault, update `.env`; confirm all 3 healthy. Measure the time for AC 1.
+1. AC 2: the WAL-0.1 app starts against compose Postgres, Flyway runs. Then AC 3 (runbook), AC 4 (`docker stats` < 2 GB), runbook, design.md.
 3. `observability` / `messaging` placeholders, AC 1 clean-clone test (< 3 min), AC 2 app + Flyway against compose Postgres,
    AC 4 `docker stats` total < 2 GB, runbook section, then write `design.md` from what was learned.
 
