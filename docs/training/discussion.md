@@ -95,8 +95,13 @@ Branch `feature/WAL-0.3-compose-core`. File: `infra/compose/docker-compose.yaml`
   Review note: `.gitignore` swapped `.env.*` + `!.env.example` for `backend/.env` + `infra/compose/.env` (`.env` still ignored everywhere; `.env.local` etc. no longer).
 - **design.md complete** (Claude wrote it from the chats: decisions, AC proofs, risks). It is **git-ignored on purpose** (root `.gitignore`), so it's local only, not committed.
 
+- **PR #14 opened (draft) @ adeb202**, CI green. Body has only the AC proof table. **Review round 1 written:** `WAL-0.3-compose-core/review.md`.
+  Must fix (merge gate): PR body Refs + Decisions (design.md is git-ignored, so the PR is the only place), title → `chore(WAL-0.3): Docker Compose core profile`.
+  Should fix: ports on `127.0.0.1`, `pg_isready -h 127.0.0.1` (init race), Keycloak own DB user (can be WAL-0.5), `unseal.sh` hardening, `.gitignore` `.env.*` revert (asked why).
+  Note: `gh` CLI is not installed; Claude read the PR via the public GitHub API (PowerShell `Invoke-RestMethod`).
+
 ### Next step
-1. Developer opens the draft PR for WAL-0.3 with the self-check block (Refs, Decisions, pasted AC proofs from design.md). Then Claude reviews → `review.md`.
+1. Go through `review.md` with the developer **one finding at a time** (start with Must fix), they fix, Claude checks each. Then squash merge → WAL-0.4.
 
 ### Small leftovers
 - WAL-0.5 ticket/design Q1 mention `localhost:8080` for Keycloak; it's now on `8000`. Fix the wording when WAL-0.5 starts.
