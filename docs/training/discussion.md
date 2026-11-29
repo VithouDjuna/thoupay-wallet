@@ -30,6 +30,12 @@ Branch `feature/WAL-0.3-compose-core`. File: `infra/compose/docker-compose.yaml`
   container = object, volume = a reference to data outside the object) and rooms in a house (network = hallway with door names,
   port = window to the outside). Too abstract / didn't land: VM comparison tables, food-court story, Dockerfile→image→container chain.
   Can now explain image, container, volume, network, ports, and why IntelliJ uses `localhost:5432` but Keycloak uses `postgres:5432`.
+- **Keycloak concepts in chat** (2026-11-29): Keycloak checks the password (backend never sees it); token = hotel key card; signature = official
+  school stamp (the backend checks it itself, no call to Keycloak); what's on the token (who/role/expiry, readable but not changeable);
+  short expiry + refresh token, and a blocked user keeps access until expiry; realm (`master` vs `thoupay`); client (= a registered app;
+  understood once explained as "Keycloak only sends the token back to a registered app's address"); role, 401 vs 403. All check questions right.
+  Initially thought the backend calls Keycloak per request (corrected). Not yet: login flow/PKCE details, the issuer trap (WAL-0.5 Q1),
+  Spring role mapping (WAL-0.5).
 
 ### Next step
 1. Vault in **normal mode**: pinned `hashicorp/vault` tag, profile, limit, config file (storage + listener + ui), volume,
