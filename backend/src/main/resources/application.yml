@@ -17,6 +17,7 @@ spring:
   cloud:
     vault:
       uri: http://localhost:8200
+      fail-fast: true
 management:
   endpoints:
     web:
