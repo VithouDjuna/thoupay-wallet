@@ -22,14 +22,17 @@ Backend and infra: developer. Frontend: Claude.
 > Claude reads this at the start of every session. Chat history does not carry over between sessions,
 > so this file and `discussion.md` are the only memory that does.
 
-**Last updated:** 2026-11-29 (WAL-0.3 ✅ merged: PR #14, `31921e6`. Next: WAL-0.4 on `feature/WAL-0.4-vault-secrets-health`. Details in `discussion.md`)
+**Last updated:** 2026-11-30 (WAL-0.4 in progress: AC 2 fail-fast ✅, app token + read-only policy ✅, setup script half done. Details in `discussion.md`)
 
 ### Current sprint and ticket
 - **Sprint 0** discussion is closed. All decisions are in `docs/decisions/sprint-0-decisions.md`.
 - **Current ticket:** WAL-0, Platform skeleton (`docs/backlog/E0-platform/WAL-0-platform-skeleton/ticket.md`), given 2026-11-24.
   - Split into 7 sub-tickets (WAL-0.1 … WAL-0.7), each with its own design, review and PR (design step back since D31, 2026-11-26). Story target: Sun 2026-12-06.
   - **Now:** WAL-0.4 Vault secrets + health groups (started 2026-11-29). Done: KV v2 at `secret/`, secret `secret/thoupay-wallet`,
-    app reads DB creds via Spring Cloud Vault (root token for now), tests run with Vault off. Next: AC 2 fail-fast decision. Details in `discussion.md`.
+    app reads DB creds via Spring Cloud Vault, tests run with Vault off. 2026-11-30: AC 2 = fail fast, no in-app retry (platform restarts),
+    proved sealed + down; app uses its own token with a read-only policy (proved read OK, write 403). Next: finish `vault-setup.sh`
+    (sealed check, token create), then health groups (AC 3), Testcontainers Vault test (AC 4), ADR + runbook. Details in `discussion.md`.
+    Good today: measured before picking a number, verified "no retry props" instead of trusting the hint, debugged a stale build on their own.
   - **WAL-0.3 ✅ done 2026-11-29:** PR #14 squash-merged (`31921e6`), approved in 1 review round. Postgres, Keycloak, Vault (normal mode, raft, unseal script),
     AC 1–4 proved. 2 good pushbacks accepted (empty profiles dropped, AC 1 wording vs sealed Vault). All Must/Should fixes proved (ports on 127.0.0.1,
     `pg_isready -h`, unseal hardening, `.gitignore`). Keycloak DB user moved to WAL-0.5. Runbook: `docs/runbooks/local-platform.md`.

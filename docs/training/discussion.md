@@ -39,8 +39,18 @@ Ticket: `docs/backlog/E0-platform/WAL-0-platform-skeleton/WAL-0.4-vault-secrets-
   `secret/data/application` too → 403; developer chose to disable it: `spring.cloud.vault.kv.default-context: ""` (nit: redundant
   `kv.application-name` line). Proof: app started with the app token; write with app token → 403.
 
-### Next step
-1. Script that configures Vault (enable kv, put secret, policy, app token), no hand-typed commands (ticket scope).
+  ✅ Committed by developer.
+- **Setup script in progress (2026-11-30, latest edits NOT committed):** `infra/compose/vault/vault-setup.sh` (sources `../.env`, uses
+  `VAULT_ROOT_TOKEN` from git-ignored `.env`, container `thoupay-secret`). Has: idempotent `secrets enable` (`secrets list | grep -q "^secret/"`),
+  `kv put` from `PG_USER`/`PG_PASSWORD`, `policy write` via stdin. Proved: 2 runs clean. Added `set -euo pipefail` (taught: `$?` = last command
+  only; -e/-u/pipefail). Sealed run stops after the first exec ✅, but inside `sh -c` a failed `secrets list` is read as "not enabled" → tries
+  `enable` (day-one 403 trap again). They needed the list of commands spelled out ("I don't get it" → gave the 4 commands).
+  They ran it with `sh` instead of `bash` (reminded).
+
+### Next step (start here)
+1. **Open task given:** add a `vault status` check at the top of `vault-setup.sh` → exit with "Vault is sealed, run unseal.sh first"
+   (status exit 2 = sealed, 1 = error/down). Test sealed + unsealed. Then add step 4: `vault token create -policy=thoupay-wallet`
+   (how to hand the token to the app without printing it? ask). Test on a fresh, empty Vault once. Developer was tired at the end.
 4. Health groups (AC 3): planted liveness flaw, let them decide first. 5. Testcontainers Vault test (AC 4). 6. ADR + runbook (sealed/empty Vault).
 - `uri` is hard-coded to localhost: override by env in k8s later.
 
