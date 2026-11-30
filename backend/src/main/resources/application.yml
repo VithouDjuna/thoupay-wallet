@@ -18,6 +18,8 @@ spring:
     vault:
       uri: http://localhost:8200
       fail-fast: true
+      kv:
+        default-context: ""
 management:
   endpoints:
     web:
