@@ -30,10 +30,17 @@ Ticket: `docs/backlog/E0-platform/WAL-0-platform-skeleton/WAL-0.4-vault-secrets-
   override the yml (imports are additive, not overridden).
   Cleanup: `spring-retry` is now on the classpath (added while trying retry) → remove; `logging.level.org.springframework.vault.core.lifecycle: ERROR` → ask why.
 
+  ✅ Committed by developer (spring-retry removed, build green).
+- **Q3 app token done (2026-11-30, by hand, not committed yet):** policy `infra/compose/vault/thoupay-wallet.hcl` = read only on
+  `secret/data/thoupay-wallet` (first put it inside server `config.hcl`, then `secret/thoupay-wallet` without `data/`; Vault's own error message
+  gave the `data/` format). Uploaded via `docker exec -i <c> vault policy write thoupay-wallet - < file` (Git Bash; learned stdin pipe vs mount,
+  shell resolves the path, `vault login` = `~/.vault-token` per client, "hotel keycard"). Token: `vault token create -policy=thoupay-wallet`
+  → policies `default`+`thoupay-wallet`, **768h TTL, renewable** (expiry problem flagged, come back to it: renewal/AppRole). Spring read
+  `secret/data/application` too → 403; developer chose to disable it: `spring.cloud.vault.kv.default-context: ""` (nit: redundant
+  `kv.application-name` line). Proof: app started with the app token; write with app token → 403.
+
 ### Next step
-1. Remove unused `spring-retry`, commit AC 2 (yml + build.gradle).
-2. Q3 auth method: app uses the **root** token now. Ask why that's bad → app token / AppRole + a policy that can only read `secret/data/thoupay-wallet`.
-3. Script that configures Vault (enable kv, put secret, policy, app token), no hand-typed commands (ticket scope).
+1. Script that configures Vault (enable kv, put secret, policy, app token), no hand-typed commands (ticket scope).
 4. Health groups (AC 3): planted liveness flaw, let them decide first. 5. Testcontainers Vault test (AC 4). 6. ADR + runbook (sealed/empty Vault).
 - `uri` is hard-coded to localhost: override by env in k8s later.
 
