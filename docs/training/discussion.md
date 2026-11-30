@@ -1,6 +1,6 @@
-# Current discussion (2026-11-29)
+# Current discussion (2026-11-30)
 
-## Now: WAL-0.4 Vault secrets + health groups (not started)
+## Now: WAL-0.4 Vault secrets + health groups (in progress)
 Branch `feature/WAL-0.4-vault-secrets-health`, created from `main` @ `31921e6`.
 Ticket: `docs/backlog/E0-platform/WAL-0-platform-skeleton/WAL-0.4-vault-secrets-health/ticket.md`.
 
@@ -21,9 +21,17 @@ Ticket: `docs/backlog/E0-platform/WAL-0-platform-skeleton/WAL-0.4-vault-secrets-
   **Found on their own by debugging:** Spring Cloud Vault doesn't fail fast by default (sealed Vault → confusing DB error later); default URI scheme is `https`.
   Commit message says `feat`; WAL-0.3 rule was `chore` for infra/tooling. Fine either way, mention once.
 
-### Next step (start here tomorrow)
-1. AC 2: fail fast or retry when Vault is down/sealed? They already saw the silent default. Let them decide + number of seconds; then prove with Vault stopped
-   and sealed, log must say why. Also ask: what does `optional:` do when Vault is enabled but down?
+- **AC 2 decided + proved (2026-11-30, not committed yet):** `spring.cloud.vault.fail-fast: true`, `optional:vault://` kept (needed for tests;
+  `optional:` does NOT disable fail-fast when Vault is enabled). **No in-app retry**: first wanted 15 s (measured 5 s restart × 3, good reasoning), then saw a
+  restarted Vault stays sealed; Spring Cloud Vault 5.1.0 has no `retry` properties at all (Claude checked the jar). Decision: fail fast, the platform
+  restart policy retries (k8s backoff / compose `restart:`). Corrected their idea that the Vault healthcheck restarts the app (it doesn't).
+  Proof: sealed → `503 ... "Vault is sealed"`, exit 1; stopped → `Connection refused localhost:8200`, exit 1. Both before Postgres.
+  Mistakes met: stale build output (old yml without fail-fast) → "rebuild when config does nothing"; tried `-Dspring.config.import` in Gradle to
+  override the yml (imports are additive, not overridden).
+  Cleanup: `spring-retry` is now on the classpath (added while trying retry) → remove; `logging.level.org.springframework.vault.core.lifecycle: ERROR` → ask why.
+
+### Next step
+1. Remove unused `spring-retry`, commit AC 2 (yml + build.gradle).
 2. Q3 auth method: app uses the **root** token now. Ask why that's bad → app token / AppRole + a policy that can only read `secret/data/thoupay-wallet`.
 3. Script that configures Vault (enable kv, put secret, policy, app token), no hand-typed commands (ticket scope).
 4. Health groups (AC 3): planted liveness flaw, let them decide first. 5. Testcontainers Vault test (AC 4). 6. ADR + runbook (sealed/empty Vault).
