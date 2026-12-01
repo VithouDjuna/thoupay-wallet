@@ -23,3 +23,7 @@ docker exec -e VAULT_TOKEN="${VAULT_ROOT_TOKEN}" thoupay-secret sh -c '
 '
 docker exec -e VAULT_TOKEN=${VAULT_ROOT_TOKEN} thoupay-secret vault kv put secret/thoupay-wallet spring.datasource.username=${PG_USER} spring.datasource.password=${PG_PASSWORD}
 docker exec -i -e VAULT_TOKEN="${VAULT_ROOT_TOKEN}" thoupay-secret vault policy write thoupay-wallet - < "${SCRIPT_DIR}/thoupay-wallet.hcl"
+
+APP_TOKEN=$(docker exec -e VAULT_TOKEN=${VAULT_ROOT_TOKEN} thoupay-secret vault token create -policy=thoupay-wallet -field=token)
+echo "SPRING_CLOUD_VAULT_TOKEN=${APP_TOKEN}" > "${SCRIPT_DIR}/../.env.app"
+echo "App token written to infra/compose/.env.app"
