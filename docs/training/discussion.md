@@ -68,8 +68,29 @@ Ticket: `docs/backlog/E0-platform/WAL-0-platform-skeleton/WAL-0.4-vault-secrets-
   **pen-cup analogy** (use it from now on): Hikari fills the cup, 10 pens shared, students = request threads, waiting students give up after the timeout.
   Still to learn part time: maxLifetime, leak detection, pool sizing, exhaustion drill (good incident candidate).
 
+- **AC 4 Testcontainers Vault test (2026-12-01 evening, in progress, NOT committed, developer tired at the end):**
+  First wanted to skip the test ("unseal/policy too complicated") → pushed back: Testcontainers Vault = dev mode (unsealed, root token you choose,
+  `secret/` enabled), and AC 4 requires it; senior answer = all other tests Vault-off, ONE test Vault-on. Check agreed: `Environment`
+  `spring.datasource.username` = test value (proves Spring loaded it, not just that Vault stores it).
+  Attempt 1: `VaultTestConfiguration` `@Bean` container + secret put in `@BeforeEach` via `VaultTemplate` → "requires a Token" error. Taught
+  **timing**: config data (Vault) is read before beans exist and before `@BeforeEach` (key locked in the room); Postgres works as a bean because
+  the DataSource is a bean. Also: writing then reading back via VaultTemplate proves Vault, not Spring.
+  Attempt 2: new `VaultSecretIntegrationTest` (`@FullContextTest`, static container + `withInitCommand("kv put ...")`, `static {}` with
+  `System.setProperty` uri/token, then added `enabled=true` after Claude pointed out it was missing (`optional:` + off = silent null)).
+  Claude ran it: **green** with that version. The developer said it still didn't work (probably ran before saving) and started editing: file now
+  doesn't compile (line 21 `.;`, `withInitCommand` removed). Explained where config can come from (yml / env / `@SpringBootTest(properties)` / System props; random port → System props).
+
+  Leftovers to clean up next session (one at a time):
+  - Restore `withInitCommand`, run only this test → green.
+  - `build.gradle`: they **removed** `systemProperty 'spring.cloud.vault.enabled', 'false'` from the `test` task → other tests now try Vault
+    (contradicts decision A). Ask why; it should go back. Also: System props set in a static block leak to later test classes in the same JVM,
+    and the Spring context cache is shared between `@FullContextTest` classes (key doesn't include System props) → watch for order-dependent results.
+  - `ApplicationIntegrationTest` still has the attempt-1 Vault code (`VaultTemplate`, `@BeforeEach`, `testVaultVerifyTheSecret`, unused imports) → remove.
+  - `VaultTestConfiguration.java` → delete (no longer imported). `FullContextTest` diff is only `{}` braces → revert.
+  - Removed `spring-boot-starter-actuator-test` from build.gradle (fine if unused, ask).
+
 ### Next step (start here)
-1. Testcontainers Vault test (AC 4). 2. ADR + runbook (sealed/empty Vault). 3. Check AC 1 `git grep`.
+1. Finish AC 4 (leftovers above, full `./gradlew build` green). 2. ADR + runbook (sealed/empty Vault). 3. Check AC 1 `git grep`.
 4. Sara's requirement change goes into `ticket.md`/design. 5. Then PR + review (held items above).
 - Follow-ups: each script run creates a new 768h token, old ones stay valid (expiry/renewal/AppRole talk later). `kv put` adds a new version every run.
   `uri` is hard-coded to localhost: override by env in k8s later.
