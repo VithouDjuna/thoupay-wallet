@@ -1,4 +1,4 @@
-# Current discussion (2026-11-30)
+# Current discussion (2026-12-01)
 
 ## Now: WAL-0.4 Vault secrets + health groups (in progress)
 Branch `feature/WAL-0.4-vault-secrets-health`, created from `main` @ `31921e6`.
@@ -40,19 +40,21 @@ Ticket: `docs/backlog/E0-platform/WAL-0-platform-skeleton/WAL-0.4-vault-secrets-
   `kv.application-name` line). Proof: app started with the app token; write with app token → 403.
 
   ✅ Committed by developer.
-- **Setup script in progress (2026-11-30, latest edits NOT committed):** `infra/compose/vault/vault-setup.sh` (sources `../.env`, uses
-  `VAULT_ROOT_TOKEN` from git-ignored `.env`, container `thoupay-secret`). Has: idempotent `secrets enable` (`secrets list | grep -q "^secret/"`),
-  `kv put` from `PG_USER`/`PG_PASSWORD`, `policy write` via stdin. Proved: 2 runs clean. Added `set -euo pipefail` (taught: `$?` = last command
-  only; -e/-u/pipefail). Sealed run stops after the first exec ✅, but inside `sh -c` a failed `secrets list` is read as "not enabled" → tries
-  `enable` (day-one 403 trap again). They needed the list of commands spelled out ("I don't get it" → gave the 4 commands).
-  They ran it with `sh` instead of `bash` (reminded).
+- **Setup script done ✅ (2026-12-01, committed `29f8545`, `81217d9`):** `infra/compose/vault/vault-setup.sh` = status check
+  (`vault status ... || status=$?`; 2 → "sealed, run unseal.sh first", other non-zero → "down or unreachable", exit 1), idempotent
+  `secrets enable`, `kv put` from `.env`, `policy write`, app token via `vault token create -policy=thoupay-wallet -field=token`
+  written to git-ignored `infra/compose/.env.app` as `SPRING_CLOUD_VAULT_TOKEN=...` (never printed). Proved: sealed, stopped, normal run,
+  `git check-ignore` on `.env.app`, app started with IntelliJ loading `.env.app` as env file (hand-typed token removed; datasource URL stays, not a secret).
+  `unseal.sh` now uses 3 keys (`VAULT_UNSEAL_KEY_FIRST/SECOND/THIRD`): asked if Vault was re-initialised 3-of-N, no answer yet.
+  The developer is weak at bash: Claude gave the bash blocks with Java comparisons (they asked "explain with Java code", which worked well).
+  They still run scripts with `sh` (reminded twice). When Claude mixed a bug explanation with the next step they said "don't mix things up" → keep it to one thing.
+  Talked through: why the token isn't in `application.yml` (yml = what the app needs, environment = secret values; env var works in k8s too).
 
 ### Next step (start here)
-1. **Open task given:** add a `vault status` check at the top of `vault-setup.sh` → exit with "Vault is sealed, run unseal.sh first"
-   (status exit 2 = sealed, 1 = error/down). Test sealed + unsealed. Then add step 4: `vault token create -policy=thoupay-wallet`
-   (how to hand the token to the app without printing it? ask). Test on a fresh, empty Vault once. Developer was tired at the end.
-4. Health groups (AC 3): planted liveness flaw, let them decide first. 5. Testcontainers Vault test (AC 4). 6. ADR + runbook (sealed/empty Vault).
-- `uri` is hard-coded to localhost: override by env in k8s later.
+1. Health groups (AC 3): planted liveness flaw (Ops wants liveness DOWN when Postgres/Vault is down). Let them decide first.
+2. Testcontainers Vault test (AC 4). 3. ADR + runbook (sealed/empty Vault). 4. Check AC 1 `git grep`.
+- Follow-ups: each script run creates a new 768h token, old ones stay valid (expiry/renewal/AppRole talk later). `kv put` adds a new version every run.
+  `uri` is hard-coded to localhost: override by env in k8s later.
 
 ## WAL-0.3 ✅ merged 2026-11-29 (PR #14, `31921e6`, approved in 1 review round)
 - Postgres `18.1-alpine` (+ DB `thoupay_auth` for Keycloak), Keycloak `26.8.2` (1G), Vault `2.2.2` (normal mode, raft at `/vault/file`, `disable_mlock`,
