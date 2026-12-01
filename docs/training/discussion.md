@@ -57,17 +57,20 @@ Ticket: `docs/backlog/E0-platform/WAL-0-platform-skeleton/WAL-0.4-vault-secrets-
   replaced list items instead of adding (twice). Proved: Postgres stopped → readiness DOWN, liveness UP.
   Found on their own: readiness took ~30 s with DB down → Hikari `connectionTimeout` 30 s default → reasoned to Tomcat thread exhaustion
   → liveness timeout → restarts anyway. Set `spring.datasource.hikari.connection-timeout: 5000`, measured ~5 s (no log line pasted).
-  NOT yet proved: Postgres back → readiness UP by itself (Hikari refill, no restart).
+  Proved later: Postgres back → readiness UP by itself. ✅ AC 3 done, committed `ce5b7d7` (message copied from the previous commit by mistake:
+  "update write to env for vault token"; fix with the squash message at PR time).
   Held for review (don't raise yet): `management.endpoints.web.exposure` was removed (`info` no longer exposed, was that intended?);
   `show-components: always` on a public endpoint (security: decide later / separate management port); k8s probe `timeoutSeconds` vs 5 s.
-- **Paused development (2026-12-01) to learn HikariCP in depth**, the developer's request ("I want to master Hikari"). They didn't know
-  what Hikari was at all (needed it from zero: jar inside the starter, `HikariDataSource` = Spring's `DataSource`, `HikariPool-1` log lines,
-  taxi-rank analogy, housekeeper refill). Teach by chat, Java examples, one step at a time.
+- **Hikari basics learned (2026-12-01, short hands-on detour):** They first wanted a full Hikari session, then chose to finish the sprint and learn
+  it part time. They didn't know Hikari at all. Learned from zero: jar in the starter, `HikariDataSource` = Spring's `DataSource`, borrow/return,
+  `connectionTimeout`, housekeeper refill to `minimumIdle`, reading `total/active/idle/waiting`. Hands-on: `com.zaxxer.hikari: DEBUG` →
+  watched `Pool stats` go 10/10 → 0/10 → 10/10 across a Postgres stop/start, and predicted the refill correctly. Explained it back with their own
+  **pen-cup analogy** (use it from now on): Hikari fills the cup, 10 pens shared, students = request threads, waiting students give up after the timeout.
+  Still to learn part time: maxLifetime, leak detection, pool sizing, exhaustion drill (good incident candidate).
 
 ### Next step (start here)
-1. Hikari learning session (by chat): pool size, borrow/return, connectionTimeout, housekeeper/minimumIdle, maxLifetime, leaks, pool exhaustion. Hands-on with their app.
-2. Back to AC 3: prove recovery (`docker start thoupay-db` → readiness UP without restart), commit. 3. Testcontainers Vault test (AC 4).
-4. ADR + runbook (sealed/empty Vault). 5. Check AC 1 `git grep`. Tell the developer Sara's requirement change goes into `ticket.md`/design.
+1. Testcontainers Vault test (AC 4). 2. ADR + runbook (sealed/empty Vault). 3. Check AC 1 `git grep`.
+4. Sara's requirement change goes into `ticket.md`/design. 5. Then PR + review (held items above).
 - Follow-ups: each script run creates a new 768h token, old ones stay valid (expiry/renewal/AppRole talk later). `kv put` adds a new version every run.
   `uri` is hard-coded to localhost: override by env in k8s later.
 
