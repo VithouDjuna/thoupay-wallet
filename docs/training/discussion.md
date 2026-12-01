@@ -50,9 +50,24 @@ Ticket: `docs/backlog/E0-platform/WAL-0-platform-skeleton/WAL-0.4-vault-secrets-
   They still run scripts with `sh` (reminded twice). When Claude mixed a bug explanation with the next step they said "don't mix things up" → keep it to one thing.
   Talked through: why the token isn't in `application.yml` (yml = what the app needs, environment = secret values; env var works in k8s too).
 
+- **AC 3 health groups (2026-12-01, code NOT committed yet: `application.yml` + `build.gradle` actuator deps):**
+  Planted flaw caught ✅: pushed back on Ops ("Sara", role-played in chat) with the 5-hour-outage crash-loop argument; Sara agreed.
+  Decision: liveness = `livenessState` only; readiness = `readinessState` + `db` + `vault`. Taught: flags vs. checks (they check nothing, Spring flips them),
+  frozen app = probe timeout, `show-components: always` to discover indicator names. Mistakes met: `liveliness` typo (made a custom group),
+  replaced list items instead of adding (twice). Proved: Postgres stopped → readiness DOWN, liveness UP.
+  Found on their own: readiness took ~30 s with DB down → Hikari `connectionTimeout` 30 s default → reasoned to Tomcat thread exhaustion
+  → liveness timeout → restarts anyway. Set `spring.datasource.hikari.connection-timeout: 5000`, measured ~5 s (no log line pasted).
+  NOT yet proved: Postgres back → readiness UP by itself (Hikari refill, no restart).
+  Held for review (don't raise yet): `management.endpoints.web.exposure` was removed (`info` no longer exposed, was that intended?);
+  `show-components: always` on a public endpoint (security: decide later / separate management port); k8s probe `timeoutSeconds` vs 5 s.
+- **Paused development (2026-12-01) to learn HikariCP in depth**, the developer's request ("I want to master Hikari"). They didn't know
+  what Hikari was at all (needed it from zero: jar inside the starter, `HikariDataSource` = Spring's `DataSource`, `HikariPool-1` log lines,
+  taxi-rank analogy, housekeeper refill). Teach by chat, Java examples, one step at a time.
+
 ### Next step (start here)
-1. Health groups (AC 3): planted liveness flaw (Ops wants liveness DOWN when Postgres/Vault is down). Let them decide first.
-2. Testcontainers Vault test (AC 4). 3. ADR + runbook (sealed/empty Vault). 4. Check AC 1 `git grep`.
+1. Hikari learning session (by chat): pool size, borrow/return, connectionTimeout, housekeeper/minimumIdle, maxLifetime, leaks, pool exhaustion. Hands-on with their app.
+2. Back to AC 3: prove recovery (`docker start thoupay-db` → readiness UP without restart), commit. 3. Testcontainers Vault test (AC 4).
+4. ADR + runbook (sealed/empty Vault). 5. Check AC 1 `git grep`. Tell the developer Sara's requirement change goes into `ticket.md`/design.
 - Follow-ups: each script run creates a new 768h token, old ones stay valid (expiry/renewal/AppRole talk later). `kv put` adds a new version every run.
   `uri` is hard-coded to localhost: override by env in k8s later.
 
