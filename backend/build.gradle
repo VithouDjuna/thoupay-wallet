@@ -62,6 +62,10 @@ dependencies {
 
     //Spring Cloud
     implementation 'org.springframework.cloud:spring-cloud-starter-vault-config'
+
+    //Spring Actuator
+    implementation 'org.springframework.boot:spring-boot-starter-actuator'
+    testImplementation 'org.springframework.boot:spring-boot-starter-actuator-test'
 }
 
 dependencyManagement {

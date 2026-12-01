@@ -20,10 +20,19 @@ spring:
       fail-fast: true
       kv:
         default-context: ""
+  datasource:
+    hikari:
+      connection-timeout: 5000
 management:
-  endpoints:
-    web:
-      exposure:
-        include:
-          - health
-          - info
+  endpoint:
+    health:
+      group:
+        readiness:
+          include:
+            - db
+            - vault
+            - readinessState
+        liveness:
+          include:
+            - livenessState
+      show-components: always
