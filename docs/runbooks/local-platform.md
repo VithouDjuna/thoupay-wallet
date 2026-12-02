@@ -79,9 +79,10 @@ and Vault (`thoupay-secret`).
    Postgres and Keycloak become `healthy` in about 1 minute. Vault stays `unhealthy`: it is new and sealed.
 3. Set up Vault **once** (the key and token are shown only once, copy them right away):
    ```bash
-   docker exec thoupay-secret vault operator init -key-shares=1 -key-threshold=1
+   docker exec thoupay-secret vault operator init
    ```
-   Put `Unseal Key 1` in `.env` as `VAULT_UNSEAL_KEY` and `Initial Root Token` as `VAULT_ROOT_TOKEN`.
+   This makes 5 unseal keys; any 3 of them unlock Vault. Put 3 of them in `.env` as `VAULT_UNSEAL_KEY_FIRST`, `_SECOND`, `_THIRD`
+   and `Initial Root Token` as `VAULT_ROOT_TOKEN`. Keep the other 2 keys somewhere safe outside the repo.
 4. Unseal Vault (Git Bash, from anywhere):
    ```bash
    bash infra/compose/vault/unseal.sh
@@ -115,7 +116,7 @@ and Vault (`thoupay-secret`).
 | `thoupay-secret` `unhealthy` after a restart | Vault is sealed (normal after every start) | `bash infra/compose/vault/unseal.sh` |
 | Unseal fails with an invalid key | Volume was reset (`down -v`), the key in `.env` is from the old Vault | Init again ("First time" steps 3 and 4) |
 | Unseal script: `source: not found` or `.env: file not found` | Started with `sh` (no `source` on Ubuntu) or an old script version | Run it with `bash`; the `source` line must be `source "$(dirname "$0")/../.env"` |
-| Unseal script: `VAULT_UNSEAL_KEY: missing in .env` | The key line in `.env` is empty or commented out | Fill in `VAULT_UNSEAL_KEY` (from the first init) |
+| Unseal script: `missing unseal key first/second/third in .env` | That key line in `.env` is empty or commented out | Fill in `VAULT_UNSEAL_KEY_FIRST/SECOND/THIRD` (3 different keys from the first init) |
 | Vault log: `open /vault/data/node-id: permission denied` | Volume mounted on a folder owned by `root` | Mount and raft `path` must both be `/vault/file` |
 | A container shows `Exited (137)` | OOMKilled: it went over its memory limit | `docker stats --no-stream`; raise the limit from peak use + headroom, not from one idle snapshot |
 | `port is already allocated` on `up` | Another program or old container uses 5432, 8000 or 8200 | `docker ps -a` and stop the old container (for example `thoupaydb`), or stop the local program. For Postgres you can also set `PG_PORT=5433` in `.env`, then change `SPRING_DATASOURCE_URL` to `localhost:5433` too |
