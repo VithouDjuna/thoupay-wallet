@@ -32,3 +32,18 @@ CI green (`changes`, `backend`, `verify`). Reviewed one AC (Acceptance Criteria)
 **Nits**
 - [ ] `application.yml:19`: `uri: http://localhost:8200` is fine locally. In k8s set `SPRING_CLOUD_VAULT_URI` as an env var (it overrides the yml); no code change needed. Note for WAL-0.6.
 - [ ] `application.yml`: no newline at the end of the file.
+
+### AC 3: liveness and readiness groups match the decision: ✅ passes
+
+**Good**
+- Pushed back on the planted Ops requirement with a real argument (dependency outage → every pod restarts → crash loop). Ops agreed, ticket updated.
+- Found the 30 s Hikari wait on your own, reasoned it to thread exhaustion and liveness failing anyway, measured 5 s after the change.
+- Proved both ways: Postgres stopped → readiness DOWN, liveness UP; Postgres back → readiness UP without a restart.
+
+**Should fix (discuss first)**
+- [ ] `application.yml` readiness `include: vault`: the app reads Vault **once at startup** and never again. If Vault goes down later, every pod turns unready and all traffic stops, although the app still has its DB credentials and works. → Do: decide whether `vault` belongs in readiness; write the reason as a PR Decision. ✔ Proof: Vault stopped while the app runs → readiness stays UP and an API call still works.
+
+**Also missing (follow-up, WAL-0.6 k8s)**
+- [ ] `show-components: always` on a public `/actuator/health` tells anyone that you use Postgres and Vault and whether they are up. → Do: `when-authorized`, or a separate management port that only the cluster can reach. ✔ Proof: anonymous `curl /actuator/health` shows only `status`.
+- [ ] The `management.endpoints.web.exposure` block was removed, so `info` is no longer exposed. Fine if on purpose, say so in the PR.
+- [ ] With the DB down, readiness takes ~5 s (Hikari timeout), but a k8s probe's default `timeoutSeconds` is 1 s. Pick probe timeouts in WAL-0.6 knowing this.
