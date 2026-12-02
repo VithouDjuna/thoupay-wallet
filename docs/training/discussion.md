@@ -93,9 +93,19 @@ Ticket: `docs/backlog/E0-platform/WAL-0-platform-skeleton/WAL-0.4-vault-secrets-
   DB auth fails) at the developer's request (part time, no time for docs). **Developer will read it later**: ask once at PR time if it matches what they saw.
   Stale in the same runbook: `VAULT_UNSEAL_KEY` (single key) vs `unseal.sh` now using 3 keys → fix when the 3-of-N question is answered.
 
+- **PR #17 opened (2026-12-02), CI green.** Ticket updated with Sara's agreed change (`d249286`). First push was forgotten (PR stopped at AC 3
+  with the AC 4 box ticked), and a second push was missed later → taught: check for the `-> branch` line after every push.
+  PR Decisions: first left the ✍️ template lines as-is; then Vault mode line = Claude's sentence pasted word for word (✍️ and "normal or dev"
+  still there). Called it out, not blocking. Health + Startup lines are genuinely their own and good.
+- **Review round 1 in `review.md`, one AC at a time:** AC 1 ✅ (2 should-fixes done: infra `.env.example` 3 unseal keys by developer,
+  runbook 3-of-5 init by Claude; `vault-setup.sh` quoting took 2 tries). AC 2 ✅ (follow-up: fail-fast test; nits). AC 3 ✅ with one
+  **open question: should `vault` stay in readiness?** (app reads Vault once at startup → a Vault outage would make every pod unready).
+  Developer was tired, answered "keep this" = keep the question for tomorrow, not a decision yet.
+
 ### Next step (start here)
-1. Sara's requirement change goes into `ticket.md`/design. 2. Open the PR (Decisions: 384M line + the 3 ADR lines; held items in AC 3 above;
-ask about removed `actuator-test` dep; fix the `ce5b7d7` message in the squash). Story target Sun 2026-12-06.
+1. `git push` (Claude's review commits are local). 2. Get their one-line answer on `vault` in readiness (let them reason; their own
+"Vault read once at startup" argument). 3. AC 4 review. 4. Approve + squash as `feat(WAL-0.4): Vault secrets + health groups`
+(fixes the `ce5b7d7` message). Ask about the removed `actuator-test` dep. Story target Sun 2026-12-06.
 - Follow-ups: each script run creates a new 768h token, old ones stay valid (expiry/renewal/AppRole talk later). `kv put` adds a new version every run.
   `uri` is hard-coded to localhost: override by env in k8s later.
 
