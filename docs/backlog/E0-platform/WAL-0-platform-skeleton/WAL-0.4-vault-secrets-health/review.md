@@ -22,7 +22,7 @@ CI green (`changes`, `backend`, `verify`). Reviewed one AC (Acceptance Criteria)
 ### AC 2: Vault stopped or sealed → behaviour matches the decision, log says why: ✅ passes
 
 **Good**
-- Decided with evidence: measured restart time, then found Spring Cloud Vault 5.1.0 has no retry properties by checking, not guessing.
+- Decided with evidence: measured the restart time first, then dropped the retry idea after seeing that a restarted Vault stays sealed.
 - Proved both cases by hand: sealed → `503 ... Vault is sealed`, exit 1; stopped → `Connection refused localhost:8200`, exit 1, both before Postgres.
 - `kv.default-context: ""` removes the 403 on `secret/application` with a read-only token. Correct fix, not a wider policy.
 
