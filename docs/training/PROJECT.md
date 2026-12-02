@@ -22,7 +22,7 @@ Backend and infra: developer. Frontend: Claude.
 > Claude reads this at the start of every session. Chat history does not carry over between sessions,
 > so this file and `discussion.md` are the only memory that does.
 
-**Last updated:** 2026-12-01 (WAL-0.4 in progress: AC 2 fail-fast ✅, app token + read-only policy ✅, `vault-setup.sh` done ✅ (sealed/down checks, token to git-ignored `.env.app`). AC 3 health groups ✅ (Ops pushback won, Hikari timeout 5 s, recovery proved), Hikari basics learned hands-on. AC 4 Testcontainers Vault test in progress (worked once, file mid-edit, cleanup list in `discussion.md`). Story target Sun 2026-12-06.)
+**Last updated:** 2026-12-02 (WAL-0.4 in progress: AC 2 fail-fast ✅, app token + read-only policy ✅, `vault-setup.sh` ✅, AC 3 health groups ✅, AC 4 Testcontainers Vault test ✅ (`e2f8fea`, clean build green; context-cache + config-timing learned), Vault memory 384M with a measured Decision. Next: ADR + runbook, AC 1 check, PR. Watch: said "no errors" when all 5 tests had failed → keep asking for the last output lines. Story target Sun 2026-12-06.)
 
 ### Current sprint and ticket
 - **Sprint 0** discussion is closed. All decisions are in `docs/decisions/sprint-0-decisions.md`.
