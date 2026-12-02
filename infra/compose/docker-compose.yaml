@@ -60,7 +60,7 @@ services:
     deploy:
       resources:
         limits:
-          memory: 128M
+          memory: 384M
     ports:
       - '127.0.0.1:8200:8200'
     volumes:
