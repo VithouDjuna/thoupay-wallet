@@ -16,5 +16,19 @@ CI green (`changes`, `backend`, `verify`). Reviewed one AC (Acceptance Criteria)
 - [x] (2026-12-02: `.env.example` fixed by the developer; runbook init step (default `init` = 5 keys, 3 to unseal) and error row fixed by Claude.) `infra/compose/.env.example:6`: still has one `VAULT_UNSEAL_KEY`, but `unseal.sh:3-5` needs `VAULT_UNSEAL_KEY_FIRST/SECOND/THIRD`. A new member copies the example and the unseal fails. Same stale name in `docs/runbooks/local-platform.md` ("First time" step 3 and the "missing in .env" row). → Do: replace it with the three keys in both places. ✔ Proof: a fresh copy of `.env.example` filled in → `unseal.sh` works.
 - [x] (2026-12-02: all values quoted (took 2 tries, first only `PG_USER`); script still runs. Pass-by-name = follow-up.) `infra/compose/vault/vault-setup.sh:24,27`: the DB password and the root token are on the `docker exec` command line, so any process list on your machine shows them while the script runs. They are also unquoted, so a password with a space or `$` breaks the command. → Do: quote them now. Follow-up: pass values by name (`docker exec -e PG_PASSWORD ...`, with `set -a` before `source`), not by value. ✔ Proof: a test password with a space is stored correctly (`vault kv get`).
 
-**Nits**
+**Nits (AC 1)**
 - [ ] `vault-setup.sh:24`: each run adds a new KV version, and `:27` creates a new 768h token without revoking the old one (already in follow-ups, the AppRole/renewal talk).
+
+### AC 2: Vault stopped or sealed → behaviour matches the decision, log says why: ✅ passes
+
+**Good**
+- Decided with evidence: measured restart time, then found Spring Cloud Vault 5.1.0 has no retry properties by checking, not guessing.
+- Proved both cases by hand: sealed → `503 ... Vault is sealed`, exit 1; stopped → `Connection refused localhost:8200`, exit 1, both before Postgres.
+- `kv.default-context: ""` removes the 403 on `secret/application` with a read-only token. Correct fix, not a wider policy.
+
+**Also missing (follow-up, not blocking)**
+- [ ] AC 2 is proved only by hand. If someone deletes `fail-fast: true` later, every test stays green. → Do: one test with Vault enabled and a wrong `uri` (for example `http://localhost:1`) that expects the context to fail to start. ✔ Proof: remove `fail-fast` → that test goes red.
+
+**Nits**
+- [ ] `application.yml:19`: `uri: http://localhost:8200` is fine locally. In k8s set `SPRING_CLOUD_VAULT_URI` as an env var (it overrides the yml); no code change needed. Note for WAL-0.6.
+- [ ] `application.yml`: no newline at the end of the file.
