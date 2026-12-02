@@ -85,9 +85,17 @@ Ticket: `docs/backlog/E0-platform/WAL-0-platform-skeleton/WAL-0.4-vault-secrets-
   steps of 64 are a habit, not math. Developer rightly challenged "peak from a few commands": admitted, real peak = graphs over days (Prometheus later).
   Load test on Vault rejected: app reads Vault once at startup. **PR Decision (their words):** "Vault 384M: peak 243MiB at 256M, +50% headroom, recheck in k8s".
 
+- **AC 1 ✅ (2026-12-02):** `git grep -n -i password` → only the test value `test` + docs. Stale `backend/.env.example` updated by the developer
+  (credentials removed, URL kept, comment points to Vault + `.env.app`), committed.
+- **ADR dropped as a file (developer: "waste of time", part-time).** Agreed: the 3 decisions (Vault normal mode, app token + read-only policy,
+  secrets loaded by `vault-setup.sh`) go as short lines in the PR Decisions. ADR file = follow-up.
+- **Runbook:** Claude wrote 4 rows in `docs/runbooks/local-platform.md` "Usual failures" (sealed 503, refused 8200, 403 old token, empty Vault →
+  DB auth fails) at the developer's request (part time, no time for docs). **Developer will read it later**: ask once at PR time if it matches what they saw.
+  Stale in the same runbook: `VAULT_UNSEAL_KEY` (single key) vs `unseal.sh` now using 3 keys → fix when the 3-of-N question is answered.
+
 ### Next step (start here)
-1. ADR + runbook (sealed/empty Vault). 2. Check AC 1 `git grep` (no secrets in code). 3. Sara's requirement change goes into `ticket.md`/design.
-4. Then PR + review (held items in AC 3 above; also ask about removed `actuator-test` dep). Story target Sun 2026-12-06.
+1. Sara's requirement change goes into `ticket.md`/design. 2. Open the PR (Decisions: 384M line + the 3 ADR lines; held items in AC 3 above;
+ask about removed `actuator-test` dep; fix the `ce5b7d7` message in the squash). Story target Sun 2026-12-06.
 - Follow-ups: each script run creates a new 768h token, old ones stay valid (expiry/renewal/AppRole talk later). `kv put` adds a new version every run.
   `uri` is hard-coded to localhost: override by env in k8s later.
 
