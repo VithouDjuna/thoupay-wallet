@@ -19,8 +19,8 @@ class VaultSecretIntegrationTest {
             .withVaultToken(ROOT_TOKEN)
             .withInitCommand(
                     "kv put secret/thoupay-wallet " +
-                            "spring.datasource.username=test " +
-                            "spring.datasource.password=test"
+                            "spring.datasource.username=vault-user " +
+                            "spring.datasource.password=vault-pass"
             );
 
     static {
@@ -34,7 +34,7 @@ class VaultSecretIntegrationTest {
 
     @Test
     void readsDbUsernameFromVault() {
-        assertThat(environment.getProperty("spring.datasource.username")).isEqualTo("test");
-        assertThat(environment.getProperty("spring.datasource.password")).isEqualTo("test");
+        assertThat(environment.getProperty("spring.datasource.username")).isEqualTo("vault-user");
+        assertThat(environment.getProperty("spring.datasource.password")).isEqualTo("vault-pass");
     }
 }
