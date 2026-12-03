@@ -12,10 +12,26 @@ spring:
     locations:
       - db/migration
     clean-disabled: true
+  config:
+    import: "optional:vault://"
+  cloud:
+    vault:
+      uri: http://localhost:8200
+      fail-fast: true
+      kv:
+        default-context: ""
+  datasource:
+    hikari:
+      connection-timeout: 5000
 management:
-  endpoints:
-    web:
-      exposure:
-        include:
-          - health
-          - info
+  endpoint:
+    health:
+      group:
+        readiness:
+          include:
+            - db
+            - readinessState
+        liveness:
+          include:
+            - livenessState
+      show-components: always

@@ -14,6 +14,11 @@ java {
     }
 }
 
+ext {
+    set('springCloudVersion', "2026.0.0")
+}
+
+
 repositories {
     mavenCentral()
 }
@@ -21,6 +26,7 @@ repositories {
 tasks.named('test') {
     maxHeapSize = '512m'
     useJUnitPlatform()
+    systemProperty 'spring.cloud.vault.enabled', 'false'
 }
 tasks.named('bootRun') {
     jvmArgs = ['-Xmx512m']
@@ -44,19 +50,27 @@ dependencies {
     // Testing
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
-    testImplementation 'org.springframework.boot:spring-boot-starter-actuator-test'
     testImplementation 'org.springframework.modulith:spring-modulith-starter-test'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
     testImplementation 'org.springframework.boot:spring-boot-testcontainers'
     testImplementation 'org.testcontainers:testcontainers-junit-jupiter'
     testImplementation 'org.testcontainers:testcontainers-postgresql'
+    testImplementation 'org.testcontainers:testcontainers-vault'
 
     // Spring Doc
     implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:3.0.3'
+
+    //Spring Cloud
+    implementation 'org.springframework.cloud:spring-cloud-starter-vault-config'
+
+    //Spring Actuator
+    implementation 'org.springframework.boot:spring-boot-starter-actuator'
+    testImplementation 'org.springframework.boot:spring-boot-starter-actuator-test'
 }
 
 dependencyManagement {
     imports {
         mavenBom 'org.springframework.modulith:spring-modulith-bom:2.2.0'
+        mavenBom "org.springframework.cloud:spring-cloud-dependencies:${springCloudVersion}"
     }
 }

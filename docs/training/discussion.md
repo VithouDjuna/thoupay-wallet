@@ -1,134 +1,149 @@
-# Current discussion (2026-11-29)
+# Current discussion (2026-12-02)
 
-## Now: WAL-0.3 Docker Compose `core` profile (in progress), learning break for Keycloak + Vault
-Branch `feature/WAL-0.3-compose-core`. File: `infra/compose/docker-compose.yaml`.
+## Now: WAL-0.4 Vault secrets + health groups (in progress)
+Branch `feature/WAL-0.4-vault-secrets-health`, created from `main` @ `31921e6`.
+Ticket: `docs/backlog/E0-platform/WAL-0-platform-skeleton/WAL-0.4-vault-secrets-health/ticket.md`.
 
-### Done
-- **Postgres** (committed `12fbf33`): `postgres:18.1-alpine`, profile `core`, 512M limit, named volume `pgdata`,
-  credentials from ignored `.env` + committed `infra/compose/.env.example`, healthcheck `pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}`.
-  Proved: healthy; `down`/`up` keeps a test table, `down -v` removes it (AC 3 behaviour, runbook still to write). Uses ~60 MB.
-- **Keycloak** (committed `62965c0`): `keycloak/keycloak:26.8.2`, `start-dev`, port `8000:8080`, 512M limit,
-  bootstrap admin from `.env`, `KC_HEALTH_ENABLED`, bash `/dev/tcp` healthcheck on port 9000 (proved it can fail).
-  Data in database `thoupay_auth` on the same Postgres (init script `db/init/01-create-auth-database.sql`).
-  `depends_on: postgres: condition: service_healthy`.
-- **Decision (for design.md):** Keycloak DB = separate database on the same Postgres (saves memory for AC 4; if Postgres is down the wallet is down anyway).
-  Note: `design.md` still says "separate Postgres container". Update it when writing the design.
+### Done so far (by hand, to learn; the ticket wants it scripted later)
+- `vault login` (root), `vault secrets list`: only built-in engines. `kv put` gave a misleading **403** (mount missing, not permissions):
+  proved with `vault token lookup` → `[root]`. Enabled `vault secrets enable -path=secret kv-v2`. Learned versions (`version 3`), `kv get`,
+  `kv metadata delete` (all versions) vs `kv delete` (latest only). UI exists at `http://localhost:8200`; CLI chosen because it can be scripted.
+- **Decision: secret path `secret/thoupay-wallet`** with keys `spring.datasource.username` / `spring.datasource.password`
+  (Spring Cloud Vault default = app name; keys map straight to properties). Developer first chose `secret/thoupay/datasource` ("group per topic"),
+  then switched: convention over configuration, no extra Spring config, easy to remember. Values match `.env` (checked without printing).
 
-### Learning break (2026-11-29)
-- The developer asked to learn Keycloak and Vault before continuing. Notes written: `docs/learning/keycloak-and-vault/`
-  (`README.md` overview, `vault-basics.md`, `keycloak-basics.md`). They are reading them now.
-- **Claude's mistake, corrected:** Claude told them to add Vault in dev mode (`server -dev`, `VAULT_DEV_ROOT_TOKEN_ID`).
-  Their own `design.md` says **normal mode with a volume** (AC 3: data must survive `down`/`up`) + an unseal script reading the key from `.env`.
-  Told them in chat; `vault-basics.md` Part 9 explains why their design is right.
-- They asked good questions: where `server -dev` comes from, and why Vault needs a listen address when Postgres/Keycloak didn't (default listen address differs per app).
+- **App reads DB creds from Vault ✅ (committed `8d8ca0c`):** `spring-cloud-starter-vault-config` + Spring Cloud BOM `2026.0.0`;
+  `spring.config.import: "optional:vault://"`, `spring.cloud.vault.uri: http://localhost:8200`. Tests: `systemProperty 'spring.cloud.vault.enabled', 'false'`
+  on the Gradle `test` task (covers `ModularityTest`, which doesn't use `@FullContextTest`). Developer chose "Vault off in tests" (A); Claude added speed/focus/CI reasons.
+  **Proved:** IntelliJ run config has no `SPRING_DATASOURCE_USERNAME/PASSWORD`, only URL + `SPRING_CLOUD_VAULT_TOKEN` (root, for now) → app starts.
+  Mistakes met: first put `enabled: false` in **main** `application.yml` (build green for the wrong reason, "green ≠ correct"); `vault://` without `optional:`
+  fails when Vault is disabled. Read the last `Caused by` + last stack line (it was `ModularityTest`, not the app).
+  **Found on their own by debugging:** Spring Cloud Vault doesn't fail fast by default (sealed Vault → confusing DB error later); default URI scheme is `https`.
+  Commit message says `feat`; WAL-0.3 rule was `chore` for infra/tooling. Fine either way, mention once.
 
-- **Switched to learning by chat** (2026-11-29): the developer skips parts of long docs. Vault concepts taught in chat with a phone analogy
-  (PIN = unseal key, Face ID = token, each app decides what you may open = policy). Understood: encrypt, sealed, init (once, key shown once),
-  unseal (every start), token, policy, dev vs normal mode. Not yet: Spring Cloud Vault + how the app gets its token (WAL-0.4), Keycloak (WAL-0.5).
-  Learning finished for now; development resumed.
-- **Docker concepts in chat** (2026-11-29): the developer uses Docker daily but couldn't explain it. What worked: Java (image = class,
-  container = object, volume = a reference to data outside the object) and rooms in a house (network = hallway with door names,
-  port = window to the outside). Too abstract / didn't land: VM comparison tables, food-court story, Dockerfile→image→container chain.
-  Can now explain image, container, volume, network, ports, and why IntelliJ uses `localhost:5432` but Keycloak uses `postgres:5432`.
-- **Keycloak concepts in chat** (2026-11-29): Keycloak checks the password (backend never sees it); token = hotel key card; signature = official
-  school stamp (the backend checks it itself, no call to Keycloak); what's on the token (who/role/expiry, readable but not changeable);
-  short expiry + refresh token, and a blocked user keeps access until expiry; realm (`master` vs `thoupay`); client (= a registered app;
-  understood once explained as "Keycloak only sends the token back to a registered app's address"); role, 401 vs 403. All check questions right.
-  Initially thought the backend calls Keycloak per request (corrected). Not yet: login flow/PKCE details, the issuer trap (WAL-0.5 Q1),
-  Spring role mapping (WAL-0.5).
+- **AC 2 decided + proved (2026-11-30, not committed yet):** `spring.cloud.vault.fail-fast: true`, `optional:vault://` kept (needed for tests;
+  `optional:` does NOT disable fail-fast when Vault is enabled). **No in-app retry**: first wanted 15 s (measured 5 s restart × 3, good reasoning), then saw a
+  restarted Vault stays sealed; Spring Cloud Vault 5.1.0 has no `retry` properties at all (Claude checked the jar). Decision: fail fast, the platform
+  restart policy retries (k8s backoff / compose `restart:`). Corrected their idea that the Vault healthcheck restarts the app (it doesn't).
+  Proof: sealed → `503 ... "Vault is sealed"`, exit 1; stopped → `Connection refused localhost:8200`, exit 1. Both before Postgres.
+  Mistakes met: stale build output (old yml without fail-fast) → "rebuild when config does nothing"; tried `-Dspring.config.import` in Gradle to
+  override the yml (imports are additive, not overridden).
+  Cleanup: `spring-retry` is now on the classpath (added while trying retry) → remove; `logging.level.org.springframework.vault.core.lifecycle: ERROR` → ask why.
 
-- **Vault (in progress, not committed yet):** `hashicorp/vault:2.2.2`, `thoupay-secret`, 128M, `8200:8200`, `command: server`,
-  bind mount `./vault/config.hcl:/vault/config/config.hcl:ro`, named volume `vaultdata:/vault/file`.
-  `config.hcl`: `ui`, `api_addr`/`cluster_addr` (top level), `disable_mlock = true`, tcp listener `[::]:8200` TLS off, `storage "raft"` path `/vault/file`.
-  Running: `vault status` = Initialized false, Sealed true. Problems met and fixed: mlock must be set (chose `true`: local, raft, small memory → **Decision for design.md**);
-  `/vault/data` permission denied (new folder owned by root, Vault runs as `vault`) → used `/vault/file` + deleted the empty old volume.
-  Learned: HCL = Vault's config format; 8200 clients vs 8201 Vault-to-Vault; raft vs file (kept simple: both save to a folder);
-  bind mount ("use my file") vs named volume ("Docker, keep this for me"); `:ro`; image default = dev mode; mlock/swap (desk + filing cabinet analogy worked);
-  `VAULT_ADDR` (CLI defaults to https).
+  ✅ Committed by developer (spring-retry removed, build green).
+- **Q3 app token done (2026-11-30, by hand, not committed yet):** policy `infra/compose/vault/thoupay-wallet.hcl` = read only on
+  `secret/data/thoupay-wallet` (first put it inside server `config.hcl`, then `secret/thoupay-wallet` without `data/`; Vault's own error message
+  gave the `data/` format). Uploaded via `docker exec -i <c> vault policy write thoupay-wallet - < file` (Git Bash; learned stdin pipe vs mount,
+  shell resolves the path, `vault login` = `~/.vault-token` per client, "hotel keycard"). Token: `vault token create -policy=thoupay-wallet`
+  → policies `default`+`thoupay-wallet`, **768h TTL, renewable** (expiry problem flagged, come back to it: renewal/AppRole). Spring read
+  `secret/data/application` too → 403; developer chose to disable it: `spring.cloud.vault.kv.default-context: ""` (nit: redundant
+  `kv.application-name` line). Proof: app started with the app token; write with app token → 403.
 
-- Vault init done (1 share / threshold 1, key + root token in `.env`). Restart → Initialized true (volume works), Sealed true.
-  `VAULT_ADDR: http://127.0.0.1:8200` in compose env. Healthcheck `['CMD', 'vault', 'status']` (exit 0 unsealed, 2 sealed, 1 error).
-  **Proved:** unhealthy while sealed, healthy after unseal, unhealthy again after restart.
-  Learned: exit codes / `echo $?`; healthcheck runs inside the container like `docker exec`; `CMD` = you split words, `CMD-SHELL` = `sh -c` splits;
-  `bash -c` = "run this text"; quotes glue words into one item ("executable file not found in $PATH"). Hands-on `docker exec` experiments made it click.
+  ✅ Committed by developer.
+- **Setup script done ✅ (2026-12-01, committed `29f8545`, `81217d9`):** `infra/compose/vault/vault-setup.sh` = status check
+  (`vault status ... || status=$?`; 2 → "sealed, run unseal.sh first", other non-zero → "down or unreachable", exit 1), idempotent
+  `secrets enable`, `kv put` from `.env`, `policy write`, app token via `vault token create -policy=thoupay-wallet -field=token`
+  written to git-ignored `infra/compose/.env.app` as `SPRING_CLOUD_VAULT_TOKEN=...` (never printed). Proved: sealed, stopped, normal run,
+  `git check-ignore` on `.env.app`, app started with IntelliJ loading `.env.app` as env file (hand-typed token removed; datasource URL stays, not a secret).
+  `unseal.sh` now uses 3 keys (`VAULT_UNSEAL_KEY_FIRST/SECOND/THIRD`): asked if Vault was re-initialised 3-of-N, no answer yet.
+  The developer is weak at bash: Claude gave the bash blocks with Java comparisons (they asked "explain with Java code", which worked well).
+  They still run scripts with `sh` (reminded twice). When Claude mixed a bug explanation with the next step they said "don't mix things up" → keep it to one thing.
+  Talked through: why the token isn't in `application.yml` (yml = what the app needs, environment = secret values; env var works in k8s too).
 
-- **Unseal script done + committed by developer:** `infra/compose/vault/unseal.sh` = `source "$(dirname "$0")/../.env"` + `docker exec -it thoupay-secret vault operator unseal ${VAULT_UNSEAL_KEY}`.
-  Run on the laptop (Git Bash), not in the container. Proved: unseals; works from repo root too. `infra/compose/.env.example` has `VAULT_UNSEAL_KEY=`, `VAULT_ROOT_TOKEN=`.
-  Mistakes met and fixed: tried `entrypoint: ['sh','unseal.sh']` (replaces the image entrypoint, Vault never starts; unseal must come after start, from outside);
-  `source .env` under `sh` searches `$PATH` (needs a `/`); `../.env` is relative to the current folder, not the script.
-  Nit for review: `-it` not needed in a script.
-- **Open for AC 1 (raise when we get there):** on a clean clone Vault is uninitialized + sealed, so it can't be `healthy` within 3 min
-  without manual init/unseal. Let the developer spot the conflict and push back (AC wording vs reality).
+- **AC 3 health groups (2026-12-01, code NOT committed yet: `application.yml` + `build.gradle` actuator deps):**
+  Planted flaw caught ✅: pushed back on Ops ("Sara", role-played in chat) with the 5-hour-outage crash-loop argument; Sara agreed.
+  Decision: liveness = `livenessState` only; readiness = `readinessState` + `db` + `vault`. Taught: flags vs. checks (they check nothing, Spring flips them),
+  frozen app = probe timeout, `show-components: always` to discover indicator names. Mistakes met: `liveliness` typo (made a custom group),
+  replaced list items instead of adding (twice). Proved: Postgres stopped → readiness DOWN, liveness UP.
+  Found on their own: readiness took ~30 s with DB down → Hikari `connectionTimeout` 30 s default → reasoned to Tomcat thread exhaustion
+  → liveness timeout → restarts anyway. Set `spring.datasource.hikari.connection-timeout: 5000`, measured ~5 s (no log line pasted).
+  Proved later: Postgres back → readiness UP by itself. ✅ AC 3 done, committed `ce5b7d7` (message copied from the previous commit by mistake:
+  "update write to env for vault token"; fix with the squash message at PR time).
+  Held for review (don't raise yet): `management.endpoints.web.exposure` was removed (`info` no longer exposed, was that intended?);
+  `show-components: always` on a public endpoint (security: decide later / separate management port); k8s probe `timeoutSeconds` vs 5 s.
+- **Hikari basics learned (2026-12-01, short hands-on detour):** They first wanted a full Hikari session, then chose to finish the sprint and learn
+  it part time. They didn't know Hikari at all. Learned from zero: jar in the starter, `HikariDataSource` = Spring's `DataSource`, borrow/return,
+  `connectionTimeout`, housekeeper refill to `minimumIdle`, reading `total/active/idle/waiting`. Hands-on: `com.zaxxer.hikari: DEBUG` →
+  watched `Pool stats` go 10/10 → 0/10 → 10/10 across a Postgres stop/start, and predicted the refill correctly. Explained it back with their own
+  **pen-cup analogy** (use it from now on): Hikari fills the cup, 10 pens shared, students = request threads, waiting students give up after the timeout.
+  Still to learn part time: maxLifetime, leak detection, pool sizing, exhaustion drill (good incident candidate).
 
-- **Placeholders dropped (developer's pushback, accepted by PO):** Compose has no empty profiles; adding them with real services
-  in WAL-0.6/0.7/Phase 4 avoids confusing the team. Ticket updated. Decision for design.md.
+- **AC 4 Testcontainers Vault test ✅ (2026-12-02, committed `e2f8fea`, `./gradlew clean build` green 1m 12s):**
+  `VaultSecretIntegrationTest`: `@FullContextTest` + `@TestPropertySource(properties = "spring.cloud.vault.enabled=true")`, static
+  `VaultContainer` (dev mode, `withInitCommand("kv put secret/thoupay-wallet ...")`), `static {}` sets uri/token as System props; asserts
+  `Environment` `spring.datasource.username/password` = `test`. Gradle `test` task: `spring.cloud.vault.enabled=false` (put back) +
+  `management.endpoint.health.validate-group-membership=false` (tests only; `vault` in readiness doesn't exist when Vault is off; prod keeps the check).
+  Path there: tried `execInContainer` before start (fails); removed the Gradle flag with a "shared instance" argument → all other tests failed
+  ("requires a Token"). **Said "everything fine, no errors" but all 5 tests had failed** (Claude read the XML reports) → lesson: read the last
+  lines. Missing `enabled=true` → silent `null` (`optional:`). Then context cache: alone green, full run `null` → `@TestPropertySource` gives a
+  different cache key. Claude's first cache guess was wrong for the solo run (it was the missing flag): checked by running it.
+  Explained: static timing (config phase before beans → Vault can't be a bean like Postgres), context cache = "same order → same plate"
+  (now 2 apps / 2 Postgres containers), "one test proves the wiring, others fake the value" (answer to "AdminServiceTest needs Vault?").
+  `ApplicationIntegrationTest`, `VaultTestConfiguration`, `FullContextTest` were already cleaned. `actuator-test` dep removed (not asked yet, minor).
+- **Vault memory 128M → 384M (in `e2f8fea`):** developer had doubled to 256M because Vault was slow near the limit. Evidence: 210MiB/256MiB
+  (82%), peak ~95% (≈243MiB), **BLOCK I/O 11.1GB** (mmap'd raft file evicted and re-read = the slowness). Taught peak + headroom (glass of water),
+  steps of 64 are a habit, not math. Developer rightly challenged "peak from a few commands": admitted, real peak = graphs over days (Prometheus later).
+  Load test on Vault rejected: app reads Vault once at startup. **PR Decision (their words):** "Vault 384M: peak 243MiB at 256M, +50% headroom, recheck in k8s".
 
-- **AC 1 test (clean, `down -v` + `up -d`):** Postgres + Keycloak healthy, Vault unhealthy (uninitialized + sealed), as expected.
-  Developer chose option A (change the AC: healthy after `up -d` + documented init/unseal). Reason: each teammate's Vault makes its own key/token,
-  a person must save them. Claude added: auto-init (C) would store the unseal key automatically = what Vault protects. Ticket AC 1 updated.
-  Decision for design.md. Note: `down -v` wiped Vault, so the old key/token in `.env` are dead; re-init needed.
+- **AC 1 ✅ (2026-12-02):** `git grep -n -i password` → only the test value `test` + docs. Stale `backend/.env.example` updated by the developer
+  (credentials removed, URL kept, comment points to Vault + `.env.app`), committed.
+- **ADR dropped as a file (developer: "waste of time", part-time).** Agreed: the 3 decisions (Vault normal mode, app token + read-only policy,
+  secrets loaded by `vault-setup.sh`) go as short lines in the PR Decisions. ADR file = follow-up.
+- **Runbook:** Claude wrote 4 rows in `docs/runbooks/local-platform.md` "Usual failures" (sealed 503, refused 8200, 403 old token, empty Vault →
+  DB auth fails) at the developer's request (part time, no time for docs). **Developer will read it later**: ask once at PR time if it matches what they saw.
+  Stale in the same runbook: `VAULT_UNSEAL_KEY` (single key) vs `unseal.sh` now using 3 keys → fix when the 3-of-N question is answered.
 
-- **AC 1 ✅ passed:** clean `down -v` + `up -d`: Postgres + Keycloak healthy (Keycloak slowest, ~1 min, observed via `docker ps`);
-  Vault re-initialized (new key/token in `.env`) + `unseal.sh` → all 3 healthy. Paste this proof into the PR.
+- **PR #17 opened (2026-12-02), CI green.** Ticket updated with Sara's agreed change (`d249286`). First push was forgotten (PR stopped at AC 3
+  with the AC 4 box ticked), and a second push was missed later → taught: check for the `-> branch` line after every push.
+  PR Decisions: first left the ✍️ template lines as-is; then Vault mode line = Claude's sentence pasted word for word (✍️ and "normal or dev"
+  still there). Called it out, not blocking. Health + Startup lines are genuinely their own and good.
+- **Review round 1 in `review.md`, one AC at a time:** AC 1 ✅ (2 should-fixes done: infra `.env.example` 3 unseal keys by developer,
+  runbook 3-of-5 init by Claude; `vault-setup.sh` quoting took 2 tries). AC 2 ✅ (follow-up: fail-fast test; nits). AC 3 ✅ with one
+  **open question: should `vault` stay in readiness?** (app reads Vault once at startup → a Vault outage would make every pod unready).
+  Developer was tired, answered "keep this" = keep the question for tomorrow, not a decision yet.
 
-- **AC 2 ✅ passed:** app started from IntelliJ; first it used the default `postgres` database (URL from the IntelliJ run config,
-  not in the repo). Caught by checking `flyway_schema_history` in `thoupay` (didn't exist). Developer changed the URL to `/thoupay`;
-  proof: `psql -d thoupay -c "select version, success from flyway_schema_history;"` → `1 | t`.
-  Developer is adding `backend/.env.example` (`SPRING_DATASOURCE_URL/USERNAME/PASSWORD`) + `.gitignore` changes, staged, not committed yet.
-  Leftover: old Flyway table + `pay_wallet` schema in the `postgres` database (harmless, can drop).
-  Learned: `psql -c` = run one query; one server holds several databases.
+### Next step (start here)
+1. `git push` (Claude's review commits are local). 2. Get their one-line answer on `vault` in readiness (let them reason; their own
+"Vault read once at startup" argument). 3. AC 4 review. 4. Approve + squash as `feat(WAL-0.4): Vault secrets + health groups`
+(fixes the `ce5b7d7` message). Ask about the removed `actuator-test` dep. Story target Sun 2026-12-06.
+- Follow-ups: each script run creates a new 768h token, old ones stay valid (expiry/renewal/AppRole talk later). `kv put` adds a new version every run.
+  `uri` is hard-coded to localhost: override by env in k8s later.
 
-- **AC 4 ✅ passed:** first snapshot ~640 MiB total, but Keycloak at 498.6/512 MiB (97%). Developer spotted it. Learned: over limit = OOMKilled (137);
-  no `restart:` set (default `no`) → stays stopped; restart alone = crash loop (CrashLoopBackOff). Developer proposed Keycloak 1 GiB ✅ and Postgres 512→128;
-  Claude pushed back on Postgres (idle 93 MiB ≠ peak, default `shared_buffers` 128 MB, DB OOM takes everything down, not needed: 1664 MiB fits). Kept 512M.
-  After `up -d` (recreates only changed containers): auth 625/1024, db 93/512, secret 45/128 → ~763 MiB total, limits sum 1664 MiB.
-  **Drill seed:** Keycloak grew from 499 to 625 MiB just because the limit grew (JVM sizes heap from the container limit). Don't explain; use in the heap drill.
-  Restart policy not decided; mention in review as a Should-fix question, not a blocker.
+## WAL-0.3 ✅ merged 2026-11-29 (PR #14, `31921e6`, approved in 1 review round)
+- Postgres `18.1-alpine` (+ DB `thoupay_auth` for Keycloak), Keycloak `26.8.2` (1G), Vault `2.2.2` (normal mode, raft at `/vault/file`, `disable_mlock`,
+  manual init once, `infra/compose/vault/unseal.sh` run with `bash`). Ports on `127.0.0.1`, `PG_PORT` optional. Runbook: `docs/runbooks/local-platform.md`.
+- Pushbacks accepted: empty profiles dropped; AC 1 = Vault healthy after `up -d` + documented init/unseal. Ticket updated.
+- Review: `WAL-0.3-compose-core/review.md`. Optional follow-ups left: `PG_PORT` comment in `.env.example`, healthcheck `timeout`s,
+  Postgres 18 mount path `/var/lib/postgresql`, final newlines, restart policy (decide for k8s).
+- `design.md` files are git-ignored on purpose (local only).
 
-- **AC 3 runbook ✅ written by Claude** (developer asked: "pls do this for me"): `docs/runbooks/local-platform.md` → "Docker Compose: start, stop and reset"
-  (first time + Vault init/unseal, daily commands + data table, inspect commands, usual failures from this session).
-
-- **Edge cases answered:** app on host from IntelliJ (debugging); host = `localhost:5432`, in Compose = `postgres:5432`.
-  Port in use: first idea "change the port in the committed file" → asked about teammates → `"${PG_PORT:-5432}:5432"` + optional `PG_PORT` in `.env.example`.
-  First wrote `${PG_PORT}` without default (fixed). **Proved:** `PG_PORT=5433` → `docker ps` showed 5433; knew the datasource URL must change too; reverted. Runbook row updated.
-- Developer committed everything (`7336660`, `a6b7f25`, `a096d6b`, `0d2bdd6`). Nit: `7336660` message didn't match its diff (told them; later messages fine).
-  Review note: `.gitignore` swapped `.env.*` + `!.env.example` for `backend/.env` + `infra/compose/.env` (`.env` still ignored everywhere; `.env.local` etc. no longer).
-- **design.md complete** (Claude wrote it from the chats: decisions, AC proofs, risks). It is **git-ignored on purpose** (root `.gitignore`), so it's local only, not committed.
-
-- **PR #14 opened (draft) @ adeb202**, CI green. Body has only the AC proof table. **Review round 1 written:** `WAL-0.3-compose-core/review.md`.
-  Must fix (merge gate): PR body Refs + Decisions (design.md is git-ignored, so the PR is the only place), title → `chore(WAL-0.3): Docker Compose core profile`.
-  Should fix: ports on `127.0.0.1`, `pg_isready -h 127.0.0.1` (init race), Keycloak own DB user (can be WAL-0.5), `unseal.sh` hardening, `.gitignore` `.env.*` revert (asked why).
-  Note: `gh` CLI is not installed; Claude read the PR via the public GitHub API (PowerShell `Invoke-RestMethod`).
-
-- **Review round 1 worked through (2026-11-29), all Must + Should fix done**, each proved: PR body/title; ports on `127.0.0.1` (curl LAN ip fails);
-  `pg_isready -h 127.0.0.1` (saw the socket file; only `pgdata` removed to test first start); Keycloak DB user → WAL-0.5 scope; `unseal.sh`
-  (shebang, `:?` guard, no `-it`, quoted; extra `}` bug found); `.gitignore` restored (comma bug caught with `check-ignore --no-index`).
-  Analogies that worked: restaurant back door vs front door (socket vs TCP), window facing street vs own room (0.0.0.0 vs 127.0.0.1).
-  PR body Decisions were copied from design.md word for word (OK for the gate; watch "own words" next time).
-  Open: `.env` has `PG_PORT=5433` again (asked twice, no answer). Also-missing/nits left as optional follow-ups.
-
-### Next step
-1. Developer pushes (11 commits ahead), CI green, marks PR #14 ready, squash merges as `chore(WAL-0.3): Docker Compose core profile`. Then WAL-0.4.
-
-### Small leftovers
-- WAL-0.5 ticket/design Q1 mention `localhost:8080` for Keycloak; it's now on `8000`. Fix the wording when WAL-0.5 starts.
+### Carried to later tickets
+- WAL-0.5: Keycloak gets its own Postgres user `keycloak` owning only `thoupay_auth` (added to its scope).
+  WAL-0.5 ticket/design Q1 say `localhost:8080` for Keycloak; it's `8000` now. Fix the wording then.
+- Heap drill seed: Keycloak grew from 499 to 625 MiB when its limit went 512M → 1G (JVM sizes heap from the container limit). Don't explain before the drill.
+- `.env` has `PG_PORT=5433` (asked twice, no answer). Check the app URL matches if the DB seems unreachable.
 - AC 3 test PR #12 comment in `BackendApplication` on `main`: remove in a later code PR.
 - Old stopped containers (`thoupaydb`, random names) can be cleaned up.
+- `gh` CLI is not installed: read PRs via the public GitHub API (PowerShell `Invoke-RestMethod`).
 
-## How we work (agreed 2026-11-28)
-- Per AC: short talk → developer builds step by step from the ticket → if stuck, researches, comes back → Claude checks → next.
-  Developer chose this over the up-front design Q&A; `design.md` is written from what they learned. Don't make them feel judged for it.
-- Chat: one step at a time; next step only after "done". Keep the tone warm.
-- Before giving a build step, check it against the ticket's `design.md` (the dev-mode slip on 2026-11-29).
-- Claude commits its own docs edits as separate `docs:` commits on the current branch (never code, never push).
-- Docs go in the same PR as the ticket's code.
+## How we work
+- Per AC: short talk → developer builds step by step → if stuck, researches → Claude checks → next. `design.md` is written from what was learned.
+- Chat: answer first, then ONE action (one edit or one command). Numbered sub-parts count as a list: don't. Next step only after "done". Warm tone.
+- Ask for proof ("what did you test?") when they say "it works". Each fix: a concrete check they run themselves.
+- Hands-on experiments make things click (`docker exec` tests, seeing the socket file, commenting out the key).
+- Analogies that worked: Java (image = class), house (network = hallway, port = window; `127.0.0.1` = window into your own room),
+  phone (unseal = PIN), desk + filing cabinet (RAM vs swap, mlock), restaurant back vs front door (socket vs TCP).
+  Too abstract: Raft voting, VM tables. When they say "I don't get it" twice, cut the explanation to 2–3 lines.
+- Before giving a build step, check it against the ticket's `design.md`.
+- Claude commits its own docs edits as separate `docs:` commits (never code, never push). Docs ride in the ticket's PR.
 
 ## Learned in chat (WAL-0.3)
-- Healthcheck = exit code only (0 healthy). Retries = consecutive failures while running; a crash = `Exited`, no checks. `start_period` for slow apps.
-- `$` = filled by Compose from `.env`; `$$` = filled inside the container from its own env vars.
-- `CMD` vs `CMD-SHELL` (sh); `bash -c`; `sh` has no `/dev/tcp`.
-- `; echo $?` makes a healthcheck always succeed. Developer pushed back, then proved it themselves with port 9999.
-- Init scripts run only on an empty volume. Never `down -v` on real data.
-- Inside Compose, `localhost` = same container; use the service name. Default network is created automatically.
-- `depends_on` short form waits for "started" only; `condition: service_healthy` waits for the healthcheck.
-- Each app chooses its default listen address (Postgres/Keycloak: all addresses; Vault dev: `127.0.0.1`).
+- Healthcheck = exit code only, runs inside the container like `docker exec`. `CMD` = you split words; `CMD-SHELL` = `sh -c` splits. `bash -c` = run this text.
+- Quotes glue words into one item; `executable file not found in $PATH`. `echo $?` = exit code. `vault status`: 0 unsealed, 2 sealed, 1 error.
+- `$` filled by Compose from `.env`; `$$` filled inside the container. Init scripts run only on an empty volume.
+- Inside Compose, `localhost` = the container itself; use the service name. `depends_on` + `service_healthy`.
+- Bind mount ("use my file", `:ro`) vs named volume ("Docker, keep this for me"). `up -d` recreates only changed containers.
+- Vault: HCL, 8200 clients vs 8201 Vault-to-Vault, image default = dev mode, mlock/swap, `VAULT_ADDR`, init once / unseal every start.
+- Memory: over the limit = OOMKilled (137); restart alone = crash loop; limit from peak + headroom.
+- bash: `source` needs a path with `/` under `sh`; `$(dirname "$0")`; `${VAR:?msg}`; shebang ignored when run as `sh file`; `-it` only for typing.
+- `.gitignore`: `git check-ignore --no-index -v` shows the truth even for tracked files.

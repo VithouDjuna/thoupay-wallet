@@ -20,8 +20,10 @@ whether the app is alive and whether it is ready.
 
 ### Health
 - Actuator liveness and readiness groups are enabled.
-- Requirement from Ops: **`/actuator/health/liveness` must report `DOWN` when Postgres or Vault is unreachable,
-  so that Kubernetes restarts the pod automatically.**
+- ~~Requirement from Ops: `/actuator/health/liveness` must report `DOWN` when Postgres or Vault is unreachable,
+  so that Kubernetes restarts the pod automatically.~~
+  **Changed 2026-12-01 after the developer's pushback (Ops agreed):** liveness = `livenessState` only; Postgres and Vault go in
+  readiness. A dependency outage takes the pod out of traffic instead of restarting every pod into a crash loop.
 
 ## Acceptance criteria
 1. The DB password exists only in Vault and in the ignored `.env` that bootstraps it. `git grep -i -E "password|secret"`
