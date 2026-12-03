@@ -22,18 +22,18 @@ Backend and infra: developer. Frontend: Claude.
 > Claude reads this at the start of every session. Chat history does not carry over between sessions,
 > so this file and `discussion.md` are the only memory that does.
 
-**Last updated:** 2026-12-02 (WAL-0.4 in progress: AC 2 fail-fast ✅, app token + read-only policy ✅, `vault-setup.sh` ✅, AC 3 health groups ✅, AC 4 Testcontainers Vault test ✅ (`e2f8fea`, clean build green; context-cache + config-timing learned), Vault memory 384M with a measured Decision. AC 1 ✅, runbook rows written by Claude (developer reads later), ADR folded into PR Decisions. PR #17 open, CI green, review round 1: AC 1–3 ✅, open question `vault` in readiness, AC 4 review next. Watch: forgot to push twice; Decision line pasted from Claude's words. Watch: said "no errors" when all 5 tests had failed → keep asking for the last output lines. Story target Sun 2026-12-06.)
+**Last updated:** 2026-12-03 (WAL-0.4 ✅ merged `a11f0ee`, approved in 1 round. Today: reasoned `vault` out of readiness (outage → alert on-call, not block users), wrote the Decision in their own words, removed the obsolete test flag, made the Vault test prove its source (seen red). Watch: forgot to rebuild again; IntelliJ `build` ≠ `clean build`; "build successful" without pasting. Next: WAL-0.5 Keycloak. Story target Sun 2026-12-06 will likely slip.)
 
 ### Current sprint and ticket
 - **Sprint 0** discussion is closed. All decisions are in `docs/decisions/sprint-0-decisions.md`.
 - **Current ticket:** WAL-0, Platform skeleton (`docs/backlog/E0-platform/WAL-0-platform-skeleton/ticket.md`), given 2026-11-24.
   - Split into 7 sub-tickets (WAL-0.1 … WAL-0.7), each with its own design, review and PR (design step back since D31, 2026-11-26). Story target: Sun 2026-12-06.
-  - **Now:** WAL-0.4 Vault secrets + health groups (started 2026-11-29). Done: KV v2 at `secret/`, secret `secret/thoupay-wallet`,
-    app reads DB creds via Spring Cloud Vault, tests run with Vault off. 2026-11-30: AC 2 = fail fast, no in-app retry (platform restarts),
-    proved sealed + down; app uses its own token with a read-only policy (proved read OK, write 403). 2026-12-01: `vault-setup.sh` finished
-    and proved (sealed/down checks, app token written to git-ignored `.env.app`, app starts from it). Next: health groups (AC 3),
-    Testcontainers Vault test (AC 4), ADR + runbook. Details in `discussion.md`.
-    Good today: measured before picking a number, verified "no retry props" instead of trusting the hint, debugged a stale build on their own.
+  - **Now:** WAL-0.5 Keycloak (next, not started). Start with the chat overview.
+  - **WAL-0.4 ✅ done 2026-12-03:** PR #17 squash-merged (`a11f0ee`), approved in 1 review round. Vault KV v2 secret, Spring Cloud Vault
+    fail-fast, read-only app token via `vault-setup.sh`, health groups (liveness = state only; readiness = state + db), Testcontainers Vault test.
+    Caught the planted liveness flaw and pushed back on Ops. Good: measured before picking numbers (Hikari 5 s, Vault 384M), debugged on their own.
+    Still to watch: forgets rebuild/push, "it works" without pasted proof, first PR Decision pasted from Claude's words (fixed this time).
+    Follow-ups in `WAL-0.4-vault-secrets-health/review.md`.
   - **WAL-0.3 ✅ done 2026-11-29:** PR #14 squash-merged (`31921e6`), approved in 1 review round. Postgres, Keycloak, Vault (normal mode, raft, unseal script),
     AC 1–4 proved. 2 good pushbacks accepted (empty profiles dropped, AC 1 wording vs sealed Vault). All Must/Should fixes proved (ports on 127.0.0.1,
     `pg_isready -h`, unseal hardening, `.gitignore`). Keycloak DB user moved to WAL-0.5. Runbook: `docs/runbooks/local-platform.md`.
