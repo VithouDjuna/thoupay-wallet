@@ -27,7 +27,6 @@ tasks.named('test') {
     maxHeapSize = '512m'
     useJUnitPlatform()
     systemProperty 'spring.cloud.vault.enabled', 'false'
-    systemProperty 'management.endpoint.health.validate-group-membership', 'false'
 }
 tasks.named('bootRun') {
     jvmArgs = ['-Xmx512m']
