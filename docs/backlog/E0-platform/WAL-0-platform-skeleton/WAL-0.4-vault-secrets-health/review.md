@@ -56,7 +56,7 @@ CI green (`changes`, `backend`, `verify`). Reviewed one AC (Acceptance Criteria)
 - Read the XML reports after the "no errors" mix-up, and kept the other tests fast with Vault off.
 
 **Should fix**
-- [ ] `build.gradle:30`: `validate-group-membership=false` was only needed because `vault` was in readiness. Now that it's out (`499e57f`), the flag only hides mistakes: a typo in a group member (like `liveliness`) would pass every test. → Do: remove the line. ✔ Proof: `./gradlew clean build` green without it.
+- [x] (2026-12-03: removed. Proof took 3 tries: IntelliJ's Gradle `build` button ran without `clean` (7 up-to-date); terminal `./gradlew clean build` → 8 executed, green.) `build.gradle:30`: `validate-group-membership=false` was only needed because `vault` was in readiness. Now that it's out (`499e57f`), the flag only hides mistakes: a typo in a group member (like `liveliness`) would pass every test. → Do: remove the line. ✔ Proof: `./gradlew clean build` green without it.
 - [ ] `VaultSecretIntegrationTest:22-23`: `test`/`test` is also the Testcontainers Postgres default, so the value doesn't prove where it came from. → Do: use values only Vault has (for example `vault-user` / `vault-pass`). ✔ Proof: test green; change the value in `withInitCommand` only → test red.
 
 **Nits**
