@@ -28,7 +28,8 @@ Backend and infra: developer. Frontend: Claude.
 - **Sprint 0** discussion is closed. All decisions are in `docs/decisions/sprint-0-decisions.md`.
 - **Current ticket:** WAL-0, Platform skeleton (`docs/backlog/E0-platform/WAL-0-platform-skeleton/ticket.md`), given 2026-11-24.
   - Split into 7 sub-tickets (WAL-0.1 … WAL-0.7), each with its own design, review and PR (design step back since D31, 2026-11-26). Story target: Sun 2026-12-06.
-  - **Now:** WAL-0.5 Keycloak (next, not started). Start with the chat overview.
+  - **Now:** WAL-0.5 Keycloak (started 2026-12-03). Step 1 in progress: Keycloak's own DB user `thoupay_auth_user` (done + proved by hand,
+    init script `02-create-auth-user.sh` written but not tested on an empty volume yet). Details in `discussion.md`.
   - **WAL-0.4 ✅ done 2026-12-03:** PR #17 squash-merged (`a11f0ee`), approved in 1 review round. Vault KV v2 secret, Spring Cloud Vault
     fail-fast, read-only app token via `vault-setup.sh`, health groups (liveness = state only; readiness = state + db), Testcontainers Vault test.
     Caught the planted liveness flaw and pushed back on Ops. Good: measured before picking numbers (Hikari 5 s, Vault 384M), debugged on their own.

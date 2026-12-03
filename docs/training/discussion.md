@@ -1,9 +1,37 @@
 # Current discussion (2026-12-03)
 
-## Now: WAL-0.4 ✅ merged, WAL-0.5 next
-WAL-0.4 squash-merged 2026-12-03 as `a11f0ee feat(WAL-0.4): Vault secrets + health groups. (#17)`, approved in 1 review round.
-Next: WAL-0.5 (Keycloak). Start with the chat overview (what we do / what to prepare / what to learn), then build step by step.
-Story target for all of WAL-0: Sun 2026-12-06 (WAL-0.5, 0.6, 0.7 left, so it will slip: talk about it honestly at WAL-0.5 start).
+## Now: WAL-0.5 Keycloak, step 1 = Keycloak's own DB user (in progress)
+Branch `feature/WAL-0.5-keycloak` (ticket says `...-keycloak-auth`; harmless). Overview given in chat. Ticket port fixed 8080 → 8000 (`5ea6b20`).
+New date for WAL-0 not picked yet ("decide at the end of a session once we see the pace"); Sun 2026-12-06 will slip.
+
+### Done by hand on their machine
+- `\du` showed only `admin` (superuser), used by both app and Keycloak. Created `thoupay_auth_user` (their name, not `keycloak`), owner of `thoupay_auth`.
+- **Surprise learned:** Postgres gives CONNECT on every DB to `PUBLIC` → the new user could enter `thoupay`. `REVOKE CONNECT ON DATABASE thoupay FROM PUBLIC`
+  → proved `permission denied for database "thoupay"` ✅ (the ticket's proof).
+- `.env`: `AUTH_DB_USER` / `AUTH_DB_PASSWORD`. Compose Keycloak `KC_DB_USERNAME/PASSWORD` → `${AUTH_DB_*}`.
+- Keycloak crashed (`permission denied for table databasechangelog`, 101 tables owned by `admin`). **They fixed it alone without telling**: generated
+  `ALTER TABLE ... OWNER TO` with `SELECT format(...)` (Claude found it in the logs and asked). Taught: good DBA trick; avoid `REASSIGN OWNED BY admin`
+  (also moves DB ownership); on a fresh volume order is right, so the fix is a one-time repair (they reasoned this correctly).
+- Proved via `pg_stat_activity`: `thoupay_auth_user | thoupay_auth | 5`, `admin | thoupay | 11` (10 Hikari + the query).
+
+### Uncommitted (developer's work in progress, not committed)
+- `infra/compose/db/init/02-create-auth-user.sh` (staged; Claude gave it: psql `-v user/pw` + `:"user"` / `:'pw'`, CREATE ROLE, ALTER DATABASE owner,
+  REVOKE CONNECT on `thoupay` and `thoupay_auth` from PUBLIC).
+- `docker-compose.yaml`: Keycloak uses `AUTH_DB_*`; init mount is now the whole folder `./db/init:...:ro`.
+- **They said "done" but these are missing (checked git diff):** `AUTH_DB_USER/PASSWORD` not added to the **postgres** service `environment:` (script would fail
+  with unbound variable), and `infra/compose/.env.example` has no `AUTH_DB_*` lines. Raise first thing tomorrow: "show me the diff" before moving on.
+
+### Next step (start here)
+1. Ask them to run `git diff` and spot what's missing (postgres env + `.env.example`). 2. Throwaway test on an empty volume (command was given, not run):
+`MSYS_NO_PATHCONV=1 docker run --rm -d --name pg-init-test -e POSTGRES_USER=admin -e POSTGRES_PASSWORD=test -e POSTGRES_DB=thoupay -e AUTH_DB_USER=thoupay_auth_user
+-e AUTH_DB_PASSWORD=test-pw -v "$(pwd)/db/init:/docker-entrypoint-initdb.d:ro" postgres:18.1-alpine` from `infra/compose`, then `docker logs pg-init-test`.
+Possible gotcha: CRLF line endings in the `.sh` written on Windows (`$'\r': command not found`) → let them hit it, then `.gitattributes` `*.sh text eol=lf`.
+Then prove: new user can't connect to `thoupay`; `docker stop pg-init-test`. 3. Runbook line: existing volumes need the one-time ALTER TABLE repair.
+4. Then realm import file (scope item 1).
+- New working rule (memory): every command gets one pinpoint line per part/flag. They asked for it today.
+
+## WAL-0.4 ✅ merged 2026-12-03
+WAL-0.4 squash-merged as `a11f0ee feat(WAL-0.4): Vault secrets + health groups. (#17)`, approved in 1 review round.
 
 ## WAL-0.4 summary (review: `WAL-0.4-vault-secrets-health/review.md`)
 - Secret `secret/thoupay-wallet` (KV v2), Spring Cloud Vault `optional:vault://`, `fail-fast: true`, no in-app retry (platform restarts).
