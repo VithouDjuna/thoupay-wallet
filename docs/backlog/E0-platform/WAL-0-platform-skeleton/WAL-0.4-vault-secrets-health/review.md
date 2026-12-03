@@ -41,7 +41,7 @@ CI green (`changes`, `backend`, `verify`). Reviewed one AC (Acceptance Criteria)
 - Proved both ways: Postgres stopped → readiness DOWN, liveness UP; Postgres back → readiness UP without a restart.
 
 **Should fix (discuss first)**
-- [ ] `application.yml` readiness `include: vault`: the app reads Vault **once at startup** and never again. If Vault goes down later, every pod turns unready and all traffic stops, although the app still has its DB credentials and works. → Do: decide whether `vault` belongs in readiness; write the reason as a PR Decision. ✔ Proof: Vault stopped while the app runs → readiness stays UP and an API call still works.
+- [x] (2026-12-03: developer first wanted to keep it ("fix Vault asap"), then reasoned that a Vault outage should reach the on-call engineer through an alert, not users. `vault` removed (`499e57f`). Proved: Vault stopped while the app runs → readiness `UP` with `db` + `readinessState` only. Vault alert = follow-up with Prometheus.) `application.yml` readiness `include: vault`: the app reads Vault **once at startup** and never again. If Vault goes down later, every pod turns unready and all traffic stops, although the app still has its DB credentials and works. → Do: decide whether `vault` belongs in readiness; write the reason as a PR Decision. ✔ Proof: Vault stopped while the app runs → readiness stays UP and an API call still works.
 
 **Also missing (follow-up, WAL-0.6 k8s)**
 - [ ] `show-components: always` on a public `/actuator/health` tells anyone that you use Postgres and Vault and whether they are up. → Do: `when-authorized`, or a separate management port that only the cluster can reach. ✔ Proof: anonymous `curl /actuator/health` shows only `status`.
