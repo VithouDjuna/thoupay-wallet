@@ -30,7 +30,6 @@ management:
         readiness:
           include:
             - db
-            - vault
             - readinessState
         liveness:
           include:
