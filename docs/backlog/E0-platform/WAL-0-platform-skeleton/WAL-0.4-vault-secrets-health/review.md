@@ -57,9 +57,14 @@ CI green (`changes`, `backend`, `verify`). Reviewed one AC (Acceptance Criteria)
 
 **Should fix**
 - [x] (2026-12-03: removed. Proof took 3 tries: IntelliJ's Gradle `build` button ran without `clean` (7 up-to-date); terminal `./gradlew clean build` → 8 executed, green.) `build.gradle:30`: `validate-group-membership=false` was only needed because `vault` was in readiness. Now that it's out (`499e57f`), the flag only hides mistakes: a typo in a group member (like `liveliness`) would pass every test. → Do: remove the line. ✔ Proof: `./gradlew clean build` green without it.
-- [ ] `VaultSecretIntegrationTest:22-23`: `test`/`test` is also the Testcontainers Postgres default, so the value doesn't prove where it came from. → Do: use values only Vault has (for example `vault-user` / `vault-pass`). ✔ Proof: test green; change the value in `withInitCommand` only → test red.
+- [x] (2026-12-03, `35475af`: `vault-user`/`vault-pass`. Proved green, then `vault-user-x` in Vault only → red `expected "vault-user" but was "vault-user-x"`, reverted.) `VaultSecretIntegrationTest:22-23`: `test`/`test` is also the Testcontainers Postgres default, so the value doesn't prove where it came from. → Do: use values only Vault has (for example `vault-user` / `vault-pass`). ✔ Proof: test green; change the value in `withInitCommand` only → test red.
 
 **Nits**
 - [ ] `VaultSecretIntegrationTest:36`: name says username, test checks password too → `readsDbCredentialsFromVault`.
 - [ ] `VaultSecretIntegrationTest:28-29`: `System.setProperty` stays set for every later test in the same JVM. Harmless while Vault is off elsewhere; worth one comment line.
 - [ ] `build.gradle:40,68`: `spring-boot-starter-actuator` declared twice.
+
+## Round 1 verdict (2026-12-03): ✅ approved
+All 4 ACs proved, build green, Decisions in the PR are the developer's own (readiness line written today in their words).
+Open nits and "Also missing" items are follow-ups, not blockers. Squash as `feat(WAL-0.4): Vault secrets + health groups`
+(this also fixes the `ce5b7d7` message).
