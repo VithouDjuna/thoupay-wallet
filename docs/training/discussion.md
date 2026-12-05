@@ -6,8 +6,12 @@
 - **D32** (tech lead call): browser PKCE now, BFF for production; own ticket before Phase 9.
 - Built by hand in the admin UI, verified by Claude through the admin API: realm `thoupay`, 5 realm roles, user `customer` (CUSTOMER, password set,
   no required actions), client `thoupay-customer-web` (public, standard flow only, redirect `http://localhost:5173/*`, web origin `http://localhost:5173`).
-- **Missing:** PKCE not enforced on the client (no `pkce.code.challenge.method=S256`). Clients `thoupay-api`, `thoupay-admin-web` not created.
-  Nothing exported yet: the realm lives only in the volume → next: realm export → import file in git, loaded at start.
+- Then fixed + verified by API: PKCE S256 on both web clients (login without challenge → `Missing parameter: code_challenge_method`);
+  `thoupay-admin-web` (5174, made by export/import, first import kept 5173 → fixed); `thoupay-api` confidential, no flows, empty redirect/origins.
+  Seed users: `customer`, `merchant`, `ops-admin`, `finance-admin`, `auditor`, `no-role` (only default-roles), all with passwords (first try: 4 had none).
+- **Next (start here):** export the realm with `kc.sh export --realm thoupay --users realm_file` → `infra/compose/keycloak/import/` in git,
+  mount it + `--import-realm`, prove on a fresh Keycloak DB. Watch: the export holds password hashes + the `thoupay-api` secret (local only, say so in the runbook).
+  Hold for AC 1: `no-role` still has `default-roles-thoupay` (offline_access, uma_authorization) in the token → mapping must keep only business roles.
 
 ## Older: WAL-0.5 Keycloak, step 1 = Keycloak's own DB user
 Branch `feature/WAL-0.5-keycloak` (ticket says `...-keycloak-auth`; harmless). Overview given in chat. Ticket port fixed 8080 → 8000 (`5ea6b20`).
