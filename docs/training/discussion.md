@@ -2,7 +2,7 @@
 
 ## 2026-12-05 update (read first)
 - Step 1 (Keycloak DB user) ✅ committed `2259d18` + runbook row `320e20a`.
-- Learned PKCE by chat (apple = verifier, juice = challenge, hashing ≠ encryption). Diagrams: all in `docs/learning/keycloak-and-vault/diagram/` (moved there 2026-12-05).
+- Learned PKCE by chat (apple = verifier, juice = challenge, hashing ≠ encryption). Diagrams: `docs/learning/keycloak-and-vault/diagram/` in numbered topic folders, index `diagram/README.md`.
 - **D32** (tech lead call): browser PKCE now, BFF for production; own ticket before Phase 9.
 - Built by hand in the admin UI, verified by Claude through the admin API: realm `thoupay`, 5 realm roles, user `customer` (CUSTOMER, password set,
   no required actions), client `thoupay-customer-web` (public, standard flow only, redirect `http://localhost:5173/*`, web origin `http://localhost:5173`).

@@ -42,7 +42,7 @@ BR --> APP : here is the answer
 note right of API
   **Trap: the preflight carries NO card.**
   The CORS checker stands **before** the card checker in the line
-  (see //security-filter-chain.puml//). That's why CORS is set up
+  (see //4-spring-security/security-filter-chain.puml//). That's why CORS is set up
   **inside Spring Security** (//http.cors(...)//): the preflight gets its
   answer before anyone asks for a card.
   Set up only in Spring MVC -> the preflight hits the card checker -> **401**

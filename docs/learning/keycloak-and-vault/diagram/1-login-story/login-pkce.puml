@@ -160,7 +160,7 @@ note over APP, API
   to call our API and read the answer.
   **Remember:** CORS protects **users' browsers**, not the API. curl ignores it.
   What protects the API is the card (JWT token) check.
-  Full picture (preflight, evil.com, curl): //cors.puml//
+  Full picture (preflight, evil.com, curl): //3-browser-security/cors.puml//
 end note
 
 API -> KC : 0. (once, at the first card) "send me a sample of your stamp"\n//GET <realm>/protocol/openid-connect/certs//
@@ -287,15 +287,15 @@ note over KC, API
   Every request shows the card. No session, no //JSESSIONID// cookie.
   -> any pod can answer any request, and **CSRF protection is off** (CSRF needs a cookie the
   browser sends by itself; our card is in a header only our app adds).
-  Full picture: //stateless-and-csrf.puml//
+  Full picture: //3-browser-security/stateless-and-csrf.puml//
 
   **What makes the door able to check cards at all?**
   One starter: //spring-boot-starter-oauth2-resource-server// ("resource server" = OAuth2's name for the door).
   Step by step inside the door (open paths -> card reader -> card checker -> role mapper -> 401/403/200):
-  //resource-server-flow.puml//
+  //4-spring-security/resource-server-flow.puml//
   The door's rulebook (//SecurityFilterChain//: the line of checkers, open paths, first match wins):
-  //security-filter-chain.puml//
-  Behind the scenes (card reader, catcher, rules checker, why 401 vs 403): //how-spring-security-works.puml//
+  //4-spring-security/security-filter-chain.puml//
+  Behind the scenes (card reader, catcher, rules checker, why 401 vs 403): //4-spring-security/how-spring-security-works.puml//
 end note
 
 API --> APP : 16. "You are customer. Your role is CUSTOMER."\n//200 OK { sub, username, roles }//
@@ -313,7 +313,7 @@ note over API
   **Not** //jwt()// (MockMvc helper): it tells the Spring Boot API "skip the check, pretend
   they're logged in", so it can't prove "expired JWT token -> 401".
   Real Keycloak in Testcontainers: most real, but slow (~20-30 s). Maybe later, one end-to-end test.
-  Full picture (key pair, the issuer trap in a hand-made decoder, which card proves what): //test-card-printer.puml//
+  Full picture (key pair, the issuer trap in a hand-made decoder, which card proves what): //5-testing/test-card-printer.puml//
 end note
 
 note over B, T

@@ -1,0 +1,20 @@
+# Security and Keycloak diagrams (WAL-0.5)
+
+Read the folders in number order. Open a `.puml` in IntelliJ (PlantUML plugin) to see the picture.
+
+| Folder | Diagram | What it answers |
+|---|---|---|
+| `1-login-story/` | `login-pkce.puml` | The whole login story, start to end. Links to the detailed diagrams below. |
+| `2-pkce/` | `pkce-cheatsheet.puml` | PKCE on one page: verifier, challenge, why hashing. |
+| | `pkce-verifier-challenge.puml` | How the code_verifier and code_challenge are made and checked. |
+| | `pkce-attack-without-vs-with.puml` | A stolen authorization code: the attack without PKCE vs with PKCE. |
+| `3-browser-security/` | `cors.puml` | CORS: preflight, why evil.com is blocked, why curl ignores it. |
+| | `stateless-and-csrf.puml` | Why no session (stateless) and why CSRF protection is off. |
+| `4-spring-security/` | `resource-server-flow.puml` | What the `oauth2-resource-server` starter adds, as one request flow (401 / 403 / 200). |
+| | `security-filter-chain.puml` | The `SecurityFilterChain` bean: filter order, open paths, first match wins. |
+| | `how-spring-security-works.puml` | One request step by step: no JWT -> 401, valid JWT -> 404. |
+| | `spring-security-layers.puml` | Every layer from Tomcat to the controller, and who configures each one. |
+| | `bearer-auth-classes.puml` | Class diagram: interfaces vs implementations (`AuthenticationManager` -> `ProviderManager` ...). |
+| `5-testing/` | `test-card-printer.puml` | Testing without Keycloak: test RSA key, `JwtEncoder`, test `JwtDecoder` + validators, which test proves what. |
+
+New security or Keycloak diagrams go into the matching folder (or a new numbered one), and get a row here.
