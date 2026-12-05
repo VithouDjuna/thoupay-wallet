@@ -168,7 +168,7 @@ note right of API
 end note
 
 note over KC, API
-  **The issuer trap** //(design Q1, open)//
+  **The issuer trap** //(design Q1, decided 2026-12-05)//
   The card says who made it: //iss = http://localhost:8000/realms/thoupay//
   (the address the **browser** used to reach the guard).
 
@@ -177,7 +177,12 @@ note over KC, API
   So the app reaches the guard at //http://keycloak:8080//, the service name.
   Same guard, **two different names**. If the door expects the wrong one: 401 with a valid card.
 
-  //Solution: added here once we decide it in design Q1.//
+  **Solution: one setting per job, from env vars**
+  | //jwk-set-uri// | where the door CAN GO for the keys | laptop: //localhost:8000//, container: //keycloak:8080// |
+  | //issuer-uri// | what the card SAYS | always //http://localhost:8000/realms/thoupay// |
+  //${KEYCLOAK_JWK_SET_URI:<laptop default>}// = env var, or the laptop default if not set.
+  **Port trap:** 8000 = laptop port (browser), 8080 = port inside the container (//8000:8080//).
+  Mixing them up = 401 for everyone.
 end note
 
 API --> APP : 16. "You are customer. Your role is CUSTOMER."\n//200 OK { sub, username, roles }//
