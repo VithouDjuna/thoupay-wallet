@@ -143,6 +143,22 @@ KC --> T : <color:red>**NO card**</color> (no apple, no card)
 
 == Part D: the door checks the card (your part of the ticket) ==
 
+API -> KC : 0. (once, at the first card) "send me a sample of your stamp"\n//GET <realm>/protocol/openid-connect/certs//
+KC --> API : the guard's **public keys**\n//(JWK Set = the list of the guard's public keys)//
+note right of API
+  **How can the door check a stamp without calling the guard every time?**
+  The guard stamps cards with a **private key** (secret, stays in Keycloak).
+  Anyone can check the stamp with the matching **public key** (not secret).
+  The door downloads the public keys **once**, keeps them,
+  and checks every card by itself. Fast, and works even if the guard is busy.
+
+  **The door's 2 settings in Spring Boot** //(application.yml)//
+  //spring.security.oauth2.resourceserver.jwt://
+  | //jwk-set-uri// | job 1: WHERE to download the public keys |
+  | //issuer-uri// | job 2: the guard's name that MUST be on the card (iss) |
+  Only //issuer-uri// set? Spring uses that one address for **both** jobs.
+end note
+
 APP -> API : 14. "Who am I?" + show the card\n//GET /api/v1/me, Authorization: Bearer <token>//
 activate API
 API -> API : 15. the door checks the card:\n- real stamp from our guard? //(signature)//\n- made by OUR guard? //(issuer = iss)//\n- still good? //(expiry)//
@@ -173,7 +189,7 @@ note over B, T
   **Remember in 4 lines**
   1. The password only goes to the guard (Keycloak). Never to the app, never to the API.
   2. The juice goes at the start, the apple at the end. No apple, no card (PKCE).
-  3. The door checks the card's stamp, maker and date. It never calls the guard for that.
+  3. The door checks the card's stamp, maker and date by itself (public keys downloaded once).
   4. Setup is saved in git without secrets. A fresh Keycloak rebuilds it and makes its own stamp.
 end note
 
