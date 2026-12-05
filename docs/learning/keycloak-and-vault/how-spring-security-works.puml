@@ -1,0 +1,100 @@
+@startuml how-spring-security-works
+title Behind the scenes: how Spring Security handles one request (WAL-0.5)
+
+skinparam shadowing false
+skinparam defaultFontSize 13
+skinparam noteBackgroundColor #FFFBE6
+skinparam noteBorderColor #C9A227
+skinparam sequenceGroupBorderColor #888888
+
+participant "Tomcat\n//(web server)//" as TOM
+participant "FilterChainProxy\n//(the entrance: hands the request//\n//to your rulebook)//" as FCP
+participant "Card reader\n//BearerTokenAuthenticationFilter//" as READ
+participant "AuthenticationManager\n-> JwtAuthenticationProvider\n-> **JwtDecoder**" as AM
+participant "SecurityContextHolder\n//(the pin: who is this caller)//" as SCH
+participant "Catcher\n//ExceptionTranslationFilter//" as CATCH
+participant "Rules checker\n//AuthorizationFilter//" as RULES
+participant "Spring MVC\n//DispatcherServlet -> controller//" as MVC
+
+note over TOM, MVC
+  **The big picture**
+  Tomcat has ONE normal servlet filter from Spring: //FilterChainProxy//.
+  It hands every request to **your** //SecurityFilterChain// (your rulebook = a line of checkers, in order).
+  The 4 checkers that matter for us: **card reader** -> **catcher** -> **rules checker** -> (then Spring MVC).
+  The catcher stands **before** the rules checker so it can catch what the rules checker throws.
+end note
+
+== Walk 1: no card -> 401 (your test before the fix) ==
+
+TOM -> FCP : GET /does-not-exist\n(no Authorization header)
+FCP -> READ : your line starts here
+READ -> READ : look for //Authorization: Bearer ...//\n-> **nothing**
+note right of READ
+  The card reader **never refuses** a missing card.
+  It just lets you walk on as **anonymous**.
+end note
+READ -> CATCH : walk on (anonymous)
+CATCH -> RULES : walk on (I'm watching)
+RULES -> RULES : /does-not-exist is not an open path\n-> rule: //authenticated()//\n-> anonymous? **not allowed**
+RULES --> CATCH : throws //AccessDeniedException//
+CATCH -> CATCH : **is this person anonymous?** -> YES
+CATCH --> TOM : call the **entry point** ("how to ask for a card")\n//BearerTokenAuthenticationEntryPoint//\n-> <color:red>**401**</color> + //WWW-Authenticate: Bearer//
+note right of CATCH
+  **The catcher's one question: anonymous or not?**
+  | **anonymous** (no card) | entry point -> **401** |
+  | **has a card**, missing role | //AccessDeniedHandler// -> **403** |
+
+  **Your 403 earlier:** before //oauth2ResourceServer(...)//, no entry point knew about cards,
+  so Spring used the default //Http403ForbiddenEntryPoint// -> 403 for "no card". Misleading.
+  **Later step:** we plug in **our own** entry point + handler -> problem+json bodies.
+end note
+note over MVC
+  Never reached.
+  Nobody even checks if the path exists.
+end note
+
+== Walk 2: good card -> 404 (your test after the fix) ==
+
+TOM -> FCP : GET /does-not-exist\n//Authorization: Bearer eyJ...//
+FCP -> READ : your line starts here
+READ -> READ : found a card
+READ -> AM : please check this card
+AM -> AM : **JwtDecoder.decode(card)**\n1. stamp OK? (public key) //signature//\n2. validators: //iss// = ours? //exp// still good (60 s grace)?
+note right of AM
+  **Any check fails -> 401 right here**
+  (the card reader calls the entry point itself;
+  the request never reaches the rules checker).
+  In tests: **your** //JwtDecoder// bean (test key + validators).
+  In the real app: the one Spring builds from //application.yml//.
+end note
+AM -> AM : claims -> //Authentication//\n//(JwtAuthenticationToken)//\n**role mapper plugs in here** (later step)
+AM --> READ : checked, here is the //Authentication//
+READ -> SCH : **pin it to this request**
+note right of SCH
+  For the rest of this request,
+  "who is calling" lives here.
+  //GET /api/v1/me// will read
+  //sub//, //preferred_username//, roles from it.
+end note
+READ -> CATCH : walk on (authenticated)
+CATCH -> RULES : walk on
+RULES -> SCH : who is this?
+SCH --> RULES : authenticated (customer)
+RULES -> RULES : rule //authenticated()// -> **OK**
+RULES -> MVC : pass
+MVC -> MVC : any controller for /does-not-exist?\n-> **no**
+MVC --> TOM : <color:green>**404**</color> problem+json
+note right of MVC
+  Now Spring MVC answers, not security.
+  That's what this test really checks:
+  "unknown path -> 404 problem+json".
+end note
+
+note over TOM, MVC
+  **One line to remember**
+  The **card reader** only reads + checks cards (bad card -> 401). A missing card is NOT refused there.
+  The **rules checker** decides "may pass?". The **catcher** picks the answer: anonymous -> 401, has a card -> 403.
+  Who the caller is lives in the **SecurityContextHolder** for the rest of the request.
+end note
+
+@enduml

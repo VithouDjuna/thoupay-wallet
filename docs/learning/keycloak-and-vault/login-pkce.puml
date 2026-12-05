@@ -295,6 +295,7 @@ note over KC, API
   //resource-server-flow.puml//
   The door's rulebook (//SecurityFilterChain//: the line of checkers, open paths, first match wins):
   //security-filter-chain.puml//
+  Behind the scenes (card reader, catcher, rules checker, why 401 vs 403): //how-spring-security-works.puml//
 end note
 
 API --> APP : 16. "You are customer. Your role is CUSTOMER."\n//200 OK { sub, username, roles }//
