@@ -279,6 +279,18 @@ deactivate API
 APP --> B : 17. "Hello, customer"
 deactivate APP
 
+== Testing the door (Spring Boot API) without the guard (Keycloak) ==
+
+note over API
+  **How we test** //(design AC 3, decided 2026-12-05)//
+  The test makes its **own test stamp** (an RSA key pair) and prints its own cards (JWT tokens):
+  good CUSTOMER, **expired**, **wrong issuer**, no //realm_access//, no-role.
+  The Spring Boot API is told: "trust this test stamp". All its real checks still run.
+  **Not** //jwt()// (MockMvc helper): it tells the Spring Boot API "skip the check, pretend
+  they're logged in", so it can't prove "expired JWT token -> 401".
+  Real Keycloak in Testcontainers: most real, but slow (~20-30 s). Maybe later, one end-to-end test.
+end note
+
 note over B, T
   **Remember in 4 lines**
   1. The password only goes to the guard (Keycloak). Never to the app, never to the API.
