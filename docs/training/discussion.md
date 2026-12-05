@@ -22,7 +22,11 @@
   fully solve it. Q3 ✅ CORS allow only 5173/5174 from env var, never `*`. Section 3 ✅: `realm_access.roles` + allow-list (enum) → `ROLE_*`;
   no roles / missing `realm_access` → `[]` + WARN; 401/403 via `AuthenticationEntryPoint`/`AccessDeniedHandler`, general detail + traceId, reason in log;
   tests = own test RSA key signs tokens (not `jwt()`, it skips the decoder; they'd never written Spring Security tests). Section 4 filled by Claude.
-  **Next:** section 1 goal (their words), section 5 one risk, section 6 defaults → design review → code.
+  **2026-12-05 later: design ✅ APPROVED round 1** (`ffdfbfe`, review.md). Goal, risk (Keycloak down → alert, NOT readiness: they first said readiness,
+  same trap as Vault, corrected by reasoning), defaults (5 min token, 60 s grace). Review answers: public paths, `preferred_username`, stateless + CSRF off
+  (new diagram `stateless-and-csrf.puml`; asked about XSS token theft → explained CSP/short token/BFF), traceId → WAL-0.6, Swagger = own client
+  `thoupay-swagger` (PKCE; first reason "hides APIs" was wrong, corrected). **Next: code AC 1.** First step: add the OAuth2 resource server dependency.
+  Watch: the new `thoupay-swagger` client must be made by hand + re-exported (needs web origin `http://localhost:8080`, likely CORS gotcha).
   Developer got frustrated when Claude dropped tech labels ("why you always mix everything") → always "door (Spring Boot API)", one thing per message.
   `login-pkce.puml` = the one growing story diagram; add each new concept there, always label "guard (Keycloak)", "door (Spring Boot API)".
   Developer asked "what if we miss a secret?" → follow-up (tech lead call): add **gitleaks** secret scanning to CI (+ optional pre-commit hook)
