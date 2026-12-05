@@ -229,6 +229,17 @@ note over KC, API
   Clocks off by more than 60 s? Still 401. That's why ops alerts on clock drift.
 end note
 
+note over KC, API
+  **The roles trap** //(design section 3, open)//
+  The guard (Keycloak) writes the roles here on the card (JWT token):
+  //"realm_access": { "roles": ["CUSTOMER", "offline_access", "uma_authorization", "default-roles-thoupay"] }//
+  But the door (Spring Boot API) **by default** reads a different place: the //scope// claim
+  (//"openid profile email"//) and turns it into //SCOPE_openid//, //SCOPE_profile//...
+  So out of the box, Spring **doesn't see CUSTOMER at all**. //hasRole("CUSTOMER")// fails -> 403.
+  Also: Keycloak adds 3 extra roles to everyone (//offline_access//, //uma_authorization//, //default-roles-thoupay//).
+  //Solution: added here once we decide it in design section 3.//
+end note
+
 API --> APP : 16. "You are customer. Your role is CUSTOMER."\n//200 OK { sub, username, roles }//
 deactivate API
 APP --> B : 17. "Hello, customer"
