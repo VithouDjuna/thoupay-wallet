@@ -230,14 +230,23 @@ note over KC, API
 end note
 
 note over KC, API
-  **The roles trap** //(design section 3, open)//
+  **The roles trap** //(design section 3, decided 2026-12-05)//
   The guard (Keycloak) writes the roles here on the card (JWT token):
   //"realm_access": { "roles": ["CUSTOMER", "offline_access", "uma_authorization", "default-roles-thoupay"] }//
   But the door (Spring Boot API) **by default** reads a different place: the //scope// claim
   (//"openid profile email"//) and turns it into //SCOPE_openid//, //SCOPE_profile//...
   So out of the box, Spring **doesn't see CUSTOMER at all**. //hasRole("CUSTOMER")// fails -> 403.
   Also: Keycloak adds 3 extra roles to everyone (//offline_access//, //uma_authorization//, //default-roles-thoupay//).
-  //Solution: added here once we decide it in design section 3.//
+  They are Keycloak housekeeping:
+  - //default-roles-thoupay// = a box (composite role) every new user gets; it holds the 2 below
+  - //offline_access// = may ask for a very long-lived refresh token ("stay logged in 30 days")
+  - //uma_authorization// = may use Keycloak's sharing feature (UMA). We use neither.
+
+  **Solution: a small mapper with an allow-list**
+  It reads //realm_access.roles// and keeps **only our 5 roles** -> //ROLE_CUSTOMER//, ...
+  Everything else is dropped (housekeeping roles, typos like //OPS_ADMN//, roles of other projects).
+  Why allow-list, not block-list? **Default deny:** unknown = no power.
+  Cost: a real new business role needs a code change. Good: it gets reviewed.
 end note
 
 API --> APP : 16. "You are customer. Your role is CUSTOMER."\n//200 OK { sub, username, roles }//
