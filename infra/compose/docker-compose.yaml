@@ -49,11 +49,14 @@ services:
       KC_DB: postgres
     command:
       - start-dev
+      - --import-realm
     healthcheck:
       test: ['CMD', 'bash', '-c', 'exec 3<>/dev/tcp/localhost/9000 && echo -e "GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n" >&3 && grep -q "200 OK" <&3']
       interval: 10s
       start_period: 60s
       retries: 5
+    volumes:
+      - ./keycloak/import:/opt/keycloak/data/import:ro
   vault:
     container_name: thoupay-secret
     image: hashicorp/vault:2.2.2
