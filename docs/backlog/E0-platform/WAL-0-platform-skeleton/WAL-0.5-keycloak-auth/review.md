@@ -1,7 +1,8 @@
 # WAL-0.5 review
 
 ## Design review, round 1 (2026-12-05)
-**Verdict:** 🟡 Almost. Strong design (issuer split, allow-list roles, real token checks in tests). 1 Must fix, then ✅.
+**Verdict:** ✅ **Approved 2026-12-05, round 1.** Strong design (issuer split, allow-list roles, real token checks in tests).
+Must fix + all Should fix answered in the same chat (see "Answered in chat"). Code can start.
 
 ### Must fix
 - design.md §3: no list of **public paths**. Once Spring Security is on, every path needs a token, including `/actuator/health/**`
@@ -18,6 +19,8 @@
 - ✅ Public paths: `/actuator/health/**`, `/swagger-ui/**`, `/v3/api-docs/**`; everything else needs a token.
 - ✅ `username` = `preferred_username`; other tables store `sub`.
 - ✅ Stateless + CSRF off (CSRF back on if the token ever moves into a cookie, BFF D32).
+- ✅ Swagger: B, own public client `thoupay-swagger` (PKCE), no copy-paste. First reason given ("hides the APIs") was wrong: `/v3/api-docs/**` is
+  public either way; hiding = `springdoc.api-docs.enabled=false` in production. Kept B for the right reason after the correction.
 - ✅ `traceId`: left out of 401/403 for now, added in WAL-0.6 (developer: "focus on Keycloak first").
 
 ### Follow-ups (not blocking)
