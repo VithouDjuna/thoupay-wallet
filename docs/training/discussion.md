@@ -37,7 +37,19 @@
   no card/guard/door words unless asked (developer was confused by the mix).
   Test progress: `JwtTestConfiguration` (KeyPair bean, `NimbusJwtEncoder`, test `JwtDecoder` + `createDefaultWithIssuer(issuer from yml)`; first tried
   Nimbus `DefaultJWTClaimsVerifier` → explained it differs from prod). Hold nits: `initialize(2048)`, rename `keyPairGenerator` → `keyPair`.
-  **Next:** test card printer (test RSA key + test `JwtDecoder` with issuer + timestamp validators) → `/does-not-exist` with a card → 404.
+  **2026-12-05 evening (AC 1 code, uncommitted):** proven red+green: wrong issuer 401, expired 401 (2 min > 60 s grace), no header 401, valid 404.
+  `identity/Role` enum (moved out of `identity.enumeration`: Modulith subpackage = internal), `KeycloakJwtAuthenticationConverter` (whole
+  `Converter<Jwt, AbstractAuthenticationToken>`, allow-list via `Role.getRole`, `ROLE_` prefix, WARN with `addKeyValue("sub")`).
+  Bugs they hit: `return null` for no realm_access; then one-arg `JwtAuthenticationToken(jwt)` = NOT authenticated → 403 (found by the
+  404 test, they found `setAuthenticated(true)` missing themselves) → fixed with `(jwt, List.of())`. `/api/v1/me` in `identity.controller.MeController`,
+  `MeRecord.from(JwtAuthenticationToken)` reads `getAuthorities()` (first version re-parsed claims = 2 sources of truth; then `"ROLES_"` typo found only by hand).
+  `KeycloakJwtAuthenticationConverterTest` (they chose `jwtEncoder` + full context over hand-built `Jwt`; fine) with `containsExactly("ROLE_CUSTOMER")`.
+  `./gradlew clean test` green (8 executed). Gave logging standard (tech lead call): ECS JSON in WAL-0.6, SLF4J fluent `addKeyValue`, levels, never log tokens/PII.
+  Developer's own lib `thoueasy-pipeline` removed from build: parked until the first multi-step business ticket (see memory), they spent 7 days on it.
+  **Next:** fix `testMeApi`: input roles `["CUSTOMER","offline_access"]`, `containsExactly`/literal `"CUSTOMER"` (not `hasItem(Role.CUSTOMER.name())`),
+  red check with the `ROLES_` typo; then `/me` no-role test (200, `roles: []`), point 401 tests at `/me`, "signed by another realm" test (other key),
+  `MeRecord` roles: `startsWith("ROLE_")` + `substring` instead of `replace`. Still open in AC 1: 401 `problem+json`. Then AC 2 (OPS_ADMIN 403).
+  Hold nits: unused imports (converter, MeController), `jakarta.annotation.Nonnull` vs jspecify, `MeRecord` → `MeResponse`, `KeycloakParameters` renamed `JwtParameters`?
   Developer got frustrated when Claude dropped tech labels ("why you always mix everything") → always "door (Spring Boot API)", one thing per message.
   `login-pkce.puml` = the one growing story diagram; add each new concept there, always label "guard (Keycloak)", "door (Spring Boot API)".
   Developer asked "what if we miss a secret?" → follow-up (tech lead call): add **gitleaks** secret scanning to CI (+ optional pre-commit hook)
