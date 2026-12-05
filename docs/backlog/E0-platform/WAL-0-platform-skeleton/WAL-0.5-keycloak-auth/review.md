@@ -23,6 +23,8 @@ Must fix + all Should fix answered in the same chat (see "Answered in chat"). Co
   public either way; hiding = `springdoc.api-docs.enabled=false` in production. Kept B for the right reason after the correction.
 - ✅ `traceId`: left out of 401/403 for now, added in WAL-0.6 (developer: "focus on Keycloak first").
 
+- ✅ Env var names: developer pushed back on `KEYCLOAK_*` ("we might change provider") → accepted as `AUTH_ISSUER_URI` / `AUTH_JWK_SET_URI`.
+
 ### Follow-ups (not blocking)
 - WAL-0.6: add `traceId` to the 401/403 `problem+json` body + log line.
 - Audience (`aud`) not checked: any token from realm `thoupay` is accepted, whatever client it was issued for. Later: audience mapper `thoupay-api` + validator.
