@@ -160,6 +160,7 @@ note over APP, API
   to call our API and read the answer.
   **Remember:** CORS protects **users' browsers**, not the API. curl ignores it.
   What protects the API is the card (JWT token) check.
+  Full picture (preflight, evil.com, curl): //cors.puml//
 end note
 
 API -> KC : 0. (once, at the first card) "send me a sample of your stamp"\n//GET <realm>/protocol/openid-connect/certs//
