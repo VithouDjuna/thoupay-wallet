@@ -62,6 +62,7 @@
 | D29 | Currency | **USD only (Q2 = A, 2026-11-24).** A `currency` column (ISO 4217, always `USD`) is stored wherever money is stored |
 | D30 | Workflow | *Superseded by D31.* No separate design step (2026-11-24, developer's call). Ticket → implement → PR with a "Decisions" section answering the ticket's edge cases → code review |
 | D31 | Workflow | **The design step is back (2026-11-26, developer's call after the WAL-0.1 retro).** Ticket → `design.md` (30–45 min timebox) → design review ✅ → code + draft PR with self-check → code review ✅ → frontend → merge. Reason: WAL-0.1 took 9 rounds, mostly because decisions and proof were missing, not because of the code. Starts with WAL-0.2 |
+| D32 | Browser login | **Tech lead call (2026-12-05).** Local dev and WAL-0.5: browser apps are public clients with Authorization Code + PKCE, and tokens live in the browser. **Production: BFF (Backend For Frontend).** A Spring Boot gateway does the login as a confidential client and keeps the tokens on the server. The browser only gets an `HttpOnly` session cookie, so an XSS script has no token to steal. Reason: a wallet moves money, and the IETF guidance for browser apps recommends BFF for high-risk apps. The API (resource server) stays the same: it still checks a JWT. Gets its own ticket before Phase 9 (public demo) |
 
 ### Deferred (required inputs to later `design.md` files; "I don't know yet" won't pass review)
 | Topic | Comes back in |
