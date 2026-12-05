@@ -14,7 +14,14 @@
 - design.md §3: `traceId` in the 401/403 body, but there is no tracing in `build.gradle` yet. → Do: pick the source (e.g. Micrometer Tracing now, or a request-id filter until WAL-0.6 brings trace IDs). ✔ Proof: the same id is in the body and the log line.
 - design.md §3: Swagger UI "can call `/me` with a token" (scope), not designed. → Do: HTTP bearer scheme, paste a token from the runbook curl; no Swagger OAuth client. ✔ Proof: screenshot/`/v3/api-docs` shows `securitySchemes.bearerAuth`.
 
+### Answered in chat (2026-12-05)
+- ✅ Public paths: `/actuator/health/**`, `/swagger-ui/**`, `/v3/api-docs/**`; everything else needs a token.
+- ✅ `username` = `preferred_username`; other tables store `sub`.
+- ✅ Stateless + CSRF off (CSRF back on if the token ever moves into a cookie, BFF D32).
+- ✅ `traceId`: left out of 401/403 for now, added in WAL-0.6 (developer: "focus on Keycloak first").
+
 ### Follow-ups (not blocking)
+- WAL-0.6: add `traceId` to the 401/403 `problem+json` body + log line.
 - Audience (`aud`) not checked: any token from realm `thoupay` is accepted, whatever client it was issued for. Later: audience mapper `thoupay-api` + validator.
 - Keycloak alert (Prometheus) together with the Vault alert.
 - gitleaks in CI (already agreed).

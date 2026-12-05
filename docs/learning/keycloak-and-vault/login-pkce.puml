@@ -198,7 +198,7 @@ note right of API
   //AuthenticationEntryPoint// (401) and //AccessDeniedHandler// (403).
   To the caller: a **short, general** message, e.g. //"detail": "Authentication required"//.
   Never the exact reason ("signature invalid", "wrong iss"): that teaches an attacker what to fix.
-  The exact reason goes to the **server log**, with the same //traceId// as the response.
+  The exact reason goes to the **server log**. //(Later, WAL-0.6: a traceId in both the answer and the log, to match them.)//
 end note
 
 note over KC, API
