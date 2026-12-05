@@ -27,6 +27,13 @@
   (new diagram `stateless-and-csrf.puml`; asked about XSS token theft → explained CSP/short token/BFF), traceId → WAL-0.6, Swagger = own client
   `thoupay-swagger` (PKCE; first reason "hides APIs" was wrong, corrected). **Next: code AC 1.** First step: add the OAuth2 resource server dependency.
   Watch: the new `thoupay-swagger` client must be made by hand + re-exported (needs web origin `http://localhost:8080`, likely CORS gotcha).
+  **Code progress (developer's, uncommitted):** starter added; `config/SecurityConfiguration` (CSRF off, STATELESS, open paths, anyRequest authenticated,
+  `oauth2ResourceServer(jwt)`); yml `issuer-uri`/`jwk-set-uri` from `${AUTH_ISSUER_URI:...}` / `${AUTH_JWK_SET_URI:...}` (they pushed back on
+  `KEYCLOAK_*` names: "might change provider" → accepted, `3a76427`). Build: only `/does-not-exist` red (401, needs a test card). Learned: 403 without
+  a login method = `Http403ForbiddenEntryPoint`; own chain drops Boot's default; env var needs full `SPRING_` name.
+  Nits for code review (hold): `requestMatchers(String...)` is enough (no `PathPatternRequestMatcher.pathPattern`), `@EnableWebSecurity` not needed in Boot.
+  New diagrams: `stateless-and-csrf`, `resource-server-flow`, `security-filter-chain`, `cors` (.puml). Rule: explain what/why BEFORE each task.
+  **Next:** test card printer (test RSA key + test `JwtDecoder` with issuer + timestamp validators) → `/does-not-exist` with a card → 404.
   Developer got frustrated when Claude dropped tech labels ("why you always mix everything") → always "door (Spring Boot API)", one thing per message.
   `login-pkce.puml` = the one growing story diagram; add each new concept there, always label "guard (Keycloak)", "door (Spring Boot API)".
   Developer asked "what if we miss a secret?" → follow-up (tech lead call): add **gitleaks** secret scanning to CI (+ optional pre-commit hook)
