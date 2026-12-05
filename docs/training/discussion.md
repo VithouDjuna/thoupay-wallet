@@ -19,7 +19,11 @@
   blocked logins), proved a full PKCE login by curl, re-exported (`e44559f`), wrote runbook section (`a6b2dfe`).
   **Design chat (design.md is git-ignored, local):** Q1 ✅ jwk-set-uri (reach) vs issuer-uri (name on card) from env vars + pin `KC_HOSTNAME=http://localhost:8000`
   (developer pushed for "one consistent name" → good, led to pinning). Q2 ✅ keep Spring 60 s grace; NTP is the real fix; they noticed grace doesn't
-  fully solve it. **Next: Q3 CORS** (problem added to the diagram), then section 3 rows (role claim/mapping, no-role user, 401/403 problem+json, test approach).
+  fully solve it. Q3 ✅ CORS allow only 5173/5174 from env var, never `*`. Section 3 ✅: `realm_access.roles` + allow-list (enum) → `ROLE_*`;
+  no roles / missing `realm_access` → `[]` + WARN; 401/403 via `AuthenticationEntryPoint`/`AccessDeniedHandler`, general detail + traceId, reason in log;
+  tests = own test RSA key signs tokens (not `jwt()`, it skips the decoder; they'd never written Spring Security tests). Section 4 filled by Claude.
+  **Next:** section 1 goal (their words), section 5 one risk, section 6 defaults → design review → code.
+  Developer got frustrated when Claude dropped tech labels ("why you always mix everything") → always "door (Spring Boot API)", one thing per message.
   `login-pkce.puml` = the one growing story diagram; add each new concept there, always label "guard (Keycloak)", "door (Spring Boot API)".
   Developer asked "what if we miss a secret?" → follow-up (tech lead call): add **gitleaks** secret scanning to CI (+ optional pre-commit hook)
   after WAL-0.5; a leaked secret is rotated, not just deleted from git.
