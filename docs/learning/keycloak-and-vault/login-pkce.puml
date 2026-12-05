@@ -183,6 +183,13 @@ note over KC, API
   //${KEYCLOAK_JWK_SET_URI:<laptop default>}// = env var, or the laptop default if not set.
   **Port trap:** 8000 = laptop port (browser), 8080 = port inside the container (//8000:8080//).
   Mixing them up = 401 for everyone.
+
+  **And pin the guard's name:** //KC_HOSTNAME=http://localhost:8000// (Keycloak setting).
+  Without it, the guard prints whatever address you used to reach him.
+  A card fetched via //keycloak:8080// would say //iss = keycloak:8080// -> 401.
+  With it, every card says the same name.
+  **Production:** one public address for everyone (e.g. //https://auth.thoupay.com//),
+  so the trap goes away: the name on the card = the address everyone uses.
 end note
 
 note over KC, API
