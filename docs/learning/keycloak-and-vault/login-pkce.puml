@@ -1,50 +1,98 @@
 @startuml login-pkce
-title Login with PKCE: customer web app + Keycloak (WAL-0.5)
+title How a customer logs in to ThouPay (WAL-0.5)\nLogin with PKCE (Proof Key for Code Exchange)
 
-actor "Browser (you)" as B
-participant "Customer web app\nlocalhost:5173" as APP
-participant "Keycloak\nlocalhost:8000\nrealm thoupay" as KC
-participant "Spring Boot API\n(yours)" as API
+skinparam shadowing false
+skinparam defaultFontSize 13
+skinparam noteBackgroundColor #FFFBE6
+skinparam noteBorderColor #C9A227
+skinparam sequenceGroupBorderColor #888888
 
-B -> APP : 1. click "Login"
+actor "Customer\n(using the browser)" as B
+participant "Customer web app\n(React, runs in the browser)\nlocalhost:5173" as APP
+participant "Keycloak\n(the login server)\nlocalhost:8000, realm thoupay" as KC
+participant "Spring Boot API\n(your backend)\nlocalhost:8080" as API
+
+note over B, API
+  **How to read this picture**
+  Time goes from top to bottom. Each arrow is one message.
+  Solid arrow = a request. Dashed arrow = the answer.
+
+  **The idea in one line**
+  The customer types the password ONLY on Keycloak, never on our app.
+  Keycloak gives the app a TOKEN (a signed "ID card"),
+  and the app shows that token to our API on every call.
+end note
+
+== Part A: the app prepares a secret (nothing is sent yet) ==
+
+B -> APP : 1. clicks "Login"
 activate APP
-APP -> APP : make secret = "abc123" (keep it)\nfingerprint = SHA-256("abc123")
+APP -> APP : 2. makes a random SECRET, e.g. "abc123"\nand keeps it in the browser.\nThen makes its FINGERPRINT = SHA-256("abc123")
 note right of APP
-  PKCE: the secret is one half of the ticket.
-  Only the fingerprint leaves the app.
+  **Why a secret + fingerprint? (this is PKCE)**
+  Think of a coat check: you keep the ticket (secret),
+  the counter only sees a photo of it (fingerprint).
+  - SHA-256 is one-way: from the fingerprint
+    nobody can work out the secret.
+  - Real names in the spec:
+    secret = **code_verifier**,
+    fingerprint = **code_challenge**
 end note
 deactivate APP
 
-== Whole-page moves (checked: Valid redirect URIs) ==
+== Part B: the whole page goes to Keycloak and back ==
 
-B -> KC : 2. page moves to Keycloak\n(client_id=thoupay-customer-web, fingerprint)
-KC --> B : 3. login page
-B -> KC : user + password
-KC -> KC : 4. is http://localhost:5173/* a\nVALID REDIRECT URI?
-KC --> B : page moves back to the app\nwith a one-time login code
-B -> APP : open localhost:5173/...?code=...
+B -> KC : 3. the browser LEAVES our app and opens Keycloak.\nThe URL carries: client_id=thoupay-customer-web,\nredirect_uri=http://localhost:5173/..., fingerprint
+KC -> KC : 4. check: is this redirect_uri in the\nclient's "Valid redirect URIs" list?
+note right of KC
+  **If NO** → Keycloak shows an error page and stops.
+  Why: so a bad site cannot ask Keycloak
+  to send the login code to itself.
+end note
+KC --> B : 5. shows the Keycloak login page
+B -> KC : 6. customer types username + password
+KC -> KC : 7. password correct?\nremember the fingerprint for later
+KC --> B : 8. sends the browser back to the app:\nhttp://localhost:5173/...?code=XYZ
+note right of B
+  **code** = a one-time login code.
+  It is NOT the token yet. It is only
+  good for a few seconds and only once.
+end note
+B -> APP : 9. our app opens again, reads code=XYZ from the URL
 
-== Background call from JavaScript (checked: Web origins + PKCE) ==
+== Part C: the app swaps the code for a token (JavaScript fetch, page stays) ==
 
 activate APP
-APP -> KC : 5. fetch: login code + secret "abc123"
+APP -> KC : 10. fetch (background call):\n"here is code XYZ + my secret abc123"
 activate KC
-KC -> KC : origin http://localhost:5173\nin WEB ORIGINS?
-KC -> KC : SHA-256(secret) == fingerprint?\n(PKCE, method S256)
+KC -> KC : 11. check: is http://localhost:5173\nin the client's "Web origins" list?
 note right of KC
-  A thief with only the code fails here:
-  they don't have the secret.
+  **If NO** → the browser blocks the answer (CORS error).
+  Web origins = which websites may call
+  Keycloak from JavaScript.
 end note
-KC --> APP : 6. TOKEN (JWT with roles, e.g. CUSTOMER)
+KC -> KC : 12. check PKCE:\nSHA-256("abc123") == fingerprint from step 7?
+note right of KC
+  **If NO** → no token.
+  A thief who stole only code=XYZ fails here,
+  because the secret never left our app.
+end note
+KC --> APP : 13. here is your TOKEN\n(a JWT = JSON Web Token, signed by Keycloak,\ncontains who you are + roles, e.g. CUSTOMER)
 deactivate KC
 
-== Your part of the ticket ==
+== Part D: your part of the ticket, the API trusts the token ==
 
-APP -> API : 7. GET /api/v1/me\nAuthorization: Bearer <token>
+APP -> API : 14. GET /api/v1/me\nheader: Authorization: Bearer <token>
 activate API
-API -> API : check signature, issuer, expiry\nmap roles -> Spring authorities
-API --> APP : 200 { sub, username, roles: ["CUSTOMER"] }
+API -> API : 15. check the token:\n- signature: really signed by Keycloak?\n- issuer: from realm thoupay?\n- expiry: still valid?\nthen turn roles into Spring authorities
+note right of API
+  **If any check fails** → 401 Unauthorized.
+  The API never sees the password.
+  It only trusts Keycloak's signature.
+end note
+API --> APP : 16. 200 OK\n{ sub, username, roles: ["CUSTOMER"] }
 deactivate API
+APP --> B : 17. shows "Hello, <username>"
 deactivate APP
 
 @enduml
