@@ -185,6 +185,17 @@ note over KC, API
   Mixing them up = 401 for everyone.
 end note
 
+note over KC, API
+  **The clock trap** //(design Q2, open)//
+  The card has two times written by the **guard's clock**:
+  //iat// = "made at", //exp// = "good until" (ours: 5 minutes after //iat//).
+  The door checks them with **its own clock**.
+  If the two clocks differ a little (containers, laptops, VMs drift):
+  - door's clock **ahead**: a fresh card looks **expired** too early -> 401
+  - door's clock **behind**: a card made "in the future" may look wrong
+  //Solution: added here once we decide it in design Q2.//
+end note
+
 API --> APP : 16. "You are customer. Your role is CUSTOMER."\n//200 OK { sub, username, roles }//
 deactivate API
 APP --> B : 17. "Hello, customer"
