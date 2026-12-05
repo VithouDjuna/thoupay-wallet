@@ -184,6 +184,13 @@ API -> API : 15. the door checks the card:\n- real stamp from our guard? //(sign
 note right of API
   **One check fails?** The door stays closed. //401 Unauthorized//
   The door never asks for your ID. It only trusts the guard's stamp.
+
+  **Two different questions: 401 vs 403**
+  | **1. Who are you?** | //authentication// | card fake, wrong maker, expired | **401** |
+  | **2. What may you do?** | //authorization// | real card, but missing the role | **403** |
+  Story: a real card gets you into the **lobby**.
+  Each **room** (a protected endpoint) needs a role. No role = room stays locked (403).
+  //GET /api/v1/me// is the lobby: any logged-in person may ask "who am I?"
 end note
 
 note over KC, API
