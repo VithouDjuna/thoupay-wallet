@@ -15,7 +15,12 @@
   Compose: `--import-realm` + `./keycloak/import:/opt/keycloak/data/import:ro` (uncommitted when last checked). Proved on a throwaway Keycloak
   (port 8001): realm, 5 roles, 6 users, 3 clients, PKCE forced, new keys + new `thoupay-api` secret. First try ran from the repo root →
   empty mount, "Import finished successfully" with 0 realms → lesson: check the result, not the log.
-  Still to do: runbook (seed logins, local only; how to get a token; usual 401 causes), stop `kc-import-test`, then the Spring Boot part (design.md first).
+  Compose import committed `abd7f1b`. Claude reset test passwords to `<username>-local`, added email/first/last name (KC 26 "Verify profile"
+  blocked logins), proved a full PKCE login by curl, re-exported (`e44559f`), wrote runbook section (`a6b2dfe`).
+  **Design chat (design.md is git-ignored, local):** Q1 ✅ jwk-set-uri (reach) vs issuer-uri (name on card) from env vars + pin `KC_HOSTNAME=http://localhost:8000`
+  (developer pushed for "one consistent name" → good, led to pinning). Q2 ✅ keep Spring 60 s grace; NTP is the real fix; they noticed grace doesn't
+  fully solve it. **Next: Q3 CORS** (problem added to the diagram), then section 3 rows (role claim/mapping, no-role user, 401/403 problem+json, test approach).
+  `login-pkce.puml` = the one growing story diagram; add each new concept there, always label "guard (Keycloak)", "door (Spring Boot API)".
   Developer asked "what if we miss a secret?" → follow-up (tech lead call): add **gitleaks** secret scanning to CI (+ optional pre-commit hook)
   after WAL-0.5; a leaked secret is rotated, not just deleted from git.
   Hold for AC 1: `no-role` still has `default-roles-thoupay` (offline_access, uma_authorization) in the token → mapping must keep only business roles.
