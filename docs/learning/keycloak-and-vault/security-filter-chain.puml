@@ -1,0 +1,87 @@
+@startuml security-filter-chain
+title The door's rulebook: SecurityFilterChain (WAL-0.5)
+
+skinparam shadowing false
+skinparam defaultFontSize 13
+skinparam noteBackgroundColor #FFFBE6
+skinparam noteBorderColor #C9A227
+skinparam activityBackgroundColor #FFFFFF
+skinparam activityBorderColor #555555
+
+note
+  **What is a SecurityFilterChain?**
+  The door (Spring Boot API) has a **line of security checkers** standing in the hallway,
+  **before** any controller. Each checker = one **filter**. The line = the **filter chain**.
+  A request walks past them one by one. Any checker can stop it (401 / 403).
+  Only if nobody stops it does it reach your controller.
+
+  **The rulebook** = one Spring bean of type //SecurityFilterChain//.
+  It says which checkers stand in the line and what rules they use.
+
+  **Default vs ours**
+  | **no bean of yours** | Spring Boot uses its **default rulebook**: lock everything (that's why your tests got 401) |
+  | **you add the bean** | Spring Boot **steps back** and uses **only yours**. Nothing from the default is kept |
+end note
+
+start
+:Request arrives
+//e.g. GET /v3/api-docs//
+//Tomcat receives it//;
+
+partition "Spring Security filter chain (the line of checkers, in this order)" {
+  :**CORS checker** //(CorsFilter)//
+  is this website allowed to read the answer?
+  //later step: only 5173 / 5174//;
+  :**CSRF checker** //(CsrfFilter)//
+  **OFF** in our rulebook (stateless, no cookies)
+  //csrf(AbstractHttpConfigurer::disable)//;
+  :**Card reader + card checker** //(BearerTokenAuthenticationFilter + JwtDecoder)//
+  reads //Authorization: Bearer ...//, checks stamp, maker, date
+  //next step: oauth2ResourceServer(...) + issuer-uri / jwk-set-uri//;
+  :**Session rule**
+  **STATELESS**: never create a session, never send //JSESSIONID//
+  //sessionManagement(... SessionCreationPolicy.STATELESS)//;
+  :**Rules checker** //(AuthorizationFilter)//
+  reads the rules from //authorizeHttpRequests(...)//
+  **top to bottom, first match wins**;
+  note right
+    **Our rules (this step)**
+    | 1 | //requestMatchers("/actuator/health/~*~*", "/swagger-ui/~*~*", "/v3/api-docs/~*~*")// | //.permitAll()// |
+    | 2 | //anyRequest()// | //.authenticated()// |
+
+    **Order matters:** first match wins.
+    Put //anyRequest()// first -> it matches everything -> the open list is never read.
+    (Spring even refuses to start if //anyRequest()// is not last.)
+
+    //permitAll// = no card needed.
+    //authenticated// = any real card (later: //hasRole(...)// for rooms).
+  end note
+  if (Rules say: may pass?) then (no card, path not open)
+    :**401** //(for now: Spring's default answer)//
+    //later step: our problem+json entry point//; <<#FFDDDD>>
+    stop
+  else (open path, or real card)
+  endif
+}
+
+partition "Spring MVC (your code)" {
+  :Controller answers
+  //e.g. springdoc returns the OpenAPI JSON -> 200//; <<#DDFFDD>>
+}
+stop
+
+note right
+  **This step vs next steps**
+  | **now** | open paths, stateless, CSRF off | api-docs test -> green |
+  | next | card checker (//oauth2ResourceServer//) + yml URLs | real cards accepted |
+  | next | role mapper (allow-list) | //ROLE_CUSTOMER// |
+  | next | 401 / 403 problem+json handlers | our error format |
+  | next | CORS for 5173 / 5174 | browsers can call us |
+  Each step = run the build, see what changes.
+
+  **Why /does-not-exist stays 401 for now:** it's not on the open list,
+  so rule 2 asks for a card first. No card -> 401, even before
+  anyone looks whether the path exists. Correct: strangers can't map our paths.
+end note
+
+@enduml

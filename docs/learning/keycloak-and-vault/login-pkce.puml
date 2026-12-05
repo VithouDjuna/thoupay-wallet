@@ -292,6 +292,8 @@ note over KC, API
   One starter: //spring-boot-starter-oauth2-resource-server// ("resource server" = OAuth2's name for the door).
   Step by step inside the door (open paths -> card reader -> card checker -> role mapper -> 401/403/200):
   //resource-server-flow.puml//
+  The door's rulebook (//SecurityFilterChain//: the line of checkers, open paths, first match wins):
+  //security-filter-chain.puml//
 end note
 
 API --> APP : 16. "You are customer. Your role is CUSTOMER."\n//200 OK { sub, username, roles }//
