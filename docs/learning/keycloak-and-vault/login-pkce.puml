@@ -254,6 +254,16 @@ note over KC, API
   Everything else is dropped (housekeeping roles, typos like //OPS_ADMN//, roles of other projects).
   Why allow-list, not block-list? **Default deny:** unknown = no power.
   Cost: a real new business role needs a code change. Good: it gets reviewed.
+
+  **Why "realm_access"?** Keycloak has 2 kinds of roles:
+  - realm roles = for the whole building -> //realm_access.roles// (ours)
+  - client roles = for one app only -> //resource_access.<client-id>.roles//
+
+  **No roles at all?** (user //no-role//, or //realm_access// missing from the card)
+  -> roles = //[]//, never null, never a crash (500).
+  The card is real, so: //GET /api/v1/me// -> 200 //roles: []//, every room -> 403.
+  //realm_access// missing -> also log a WARN: if it's missing for everyone,
+  someone changed Keycloak settings, and on-call needs to know why all users get 403.
 end note
 
 API --> APP : 16. "You are customer. Your role is CUSTOMER."\n//200 OK { sub, username, roles }//
