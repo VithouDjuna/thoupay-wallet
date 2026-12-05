@@ -144,7 +144,7 @@ KC --> T : <color:red>**NO card**</color> (no apple, no card)
 == Part D: the door checks the card (your part of the ticket) ==
 
 note over APP, API
-  **The CORS trap** //(design Q3, open)//
+  **The CORS trap** //(design Q3, decided 2026-12-05)//
   The web app's page comes from //localhost:5173//. The Spring Boot API lives on //localhost:8080//.
   Different port = **different website** for the browser.
   The **browser** (not the API) protects users: a page from site A may NOT read answers from site B,
@@ -152,7 +152,14 @@ note over APP, API
   No CORS setup on the API -> the request may even reach the API, but the browser hides the answer:
   //"blocked by CORS policy"// in the console. curl and Postman don't care (they aren't browsers).
   Same idea as "Web origins" on the guard (Keycloak) in step 11, now for the door.
-  //Solution: added here once we decide it in design Q3.//
+
+  **Solution:** the door (Spring Boot API) allows **only our two apps**:
+  //http://localhost:5173// and //http://localhost:5174// (from an env var; production = real domains).
+  It also allows the //Authorization// header (the card travels there).
+  **Never** //*//: then any website (//evil.com//) could use a logged-in customer's browser
+  to call our API and read the answer.
+  **Remember:** CORS protects **users' browsers**, not the API. curl ignores it.
+  What protects the API is the card (JWT token) check.
 end note
 
 API -> KC : 0. (once, at the first card) "send me a sample of your stamp"\n//GET <realm>/protocol/openid-connect/certs//
