@@ -2,7 +2,7 @@
 
 ## 2026-12-05 update (read first)
 - Step 1 (Keycloak DB user) ✅ committed `2259d18` + runbook row `320e20a`.
-- Learned PKCE by chat (apple = verifier, juice = challenge, hashing ≠ encryption). Diagrams: `docs/learning/keycloak-and-vault/pkce-cheatsheet.puml` (+ 3 others).
+- Learned PKCE by chat (apple = verifier, juice = challenge, hashing ≠ encryption). Diagrams: all in `docs/learning/keycloak-and-vault/diagram/` (moved there 2026-12-05).
 - **D32** (tech lead call): browser PKCE now, BFF for production; own ticket before Phase 9.
 - Built by hand in the admin UI, verified by Claude through the admin API: realm `thoupay`, 5 realm roles, user `customer` (CUSTOMER, password set,
   no required actions), client `thoupay-customer-web` (public, standard flow only, redirect `http://localhost:5173/*`, web origin `http://localhost:5173`).
@@ -32,7 +32,11 @@
   `KEYCLOAK_*` names: "might change provider" → accepted, `3a76427`). Build: only `/does-not-exist` red (401, needs a test card). Learned: 403 without
   a login method = `Http403ForbiddenEntryPoint`; own chain drops Boot's default; env var needs full `SPRING_` name.
   Nits for code review (hold): `requestMatchers(String...)` is enough (no `PathPatternRequestMatcher.pathPattern`), `@EnableWebSecurity` not needed in Boot.
-  New diagrams: `stateless-and-csrf`, `resource-server-flow`, `security-filter-chain`, `cors` (.puml). Rule: explain what/why BEFORE each task.
+  New diagrams (in `diagram/`): `stateless-and-csrf`, `resource-server-flow`, `security-filter-chain`, `cors`, `test-card-printer`,
+  `how-spring-security-works`, `spring-security-layers`. Rule: explain what/why BEFORE each task. **Plain tech terms** (JWT token, real class names),
+  no card/guard/door words unless asked (developer was confused by the mix).
+  Test progress: `JwtTestConfiguration` (KeyPair bean, `NimbusJwtEncoder`, test `JwtDecoder` + `createDefaultWithIssuer(issuer from yml)`; first tried
+  Nimbus `DefaultJWTClaimsVerifier` → explained it differs from prod). Hold nits: `initialize(2048)`, rename `keyPairGenerator` → `keyPair`.
   **Next:** test card printer (test RSA key + test `JwtDecoder` with issuer + timestamp validators) → `/does-not-exist` with a card → 404.
   Developer got frustrated when Claude dropped tech labels ("why you always mix everything") → always "door (Spring Boot API)", one thing per message.
   `login-pkce.puml` = the one growing story diagram; add each new concept there, always label "guard (Keycloak)", "door (Spring Boot API)".
