@@ -274,6 +274,21 @@ note over KC, API
   someone changed Keycloak settings, and on-call needs to know why all users get 403.
 end note
 
+note over KC, API
+  **The open-paths trap** //(design section 3, decided 2026-12-05)//
+  Once the door (Spring Boot API) checks cards, **every** path needs one, even the health check.
+  Kubernetes asks "are you alive?" (/actuator/health/liveness) without a card -> 401 -> it thinks the pod is
+  broken and restarts it, again and again.
+  **Solution:** a small list of open paths: /actuator/health/~*~*, /swagger-ui/~*~*, /v3/api-docs/~*~*.
+  Everything else needs a card (the rest of /actuator too). Same idea as roles: **default deny**.
+
+  **The door remembers nobody** //(stateless, decided 2026-12-05)//
+  Every request shows the card. No session, no //JSESSIONID// cookie.
+  -> any pod can answer any request, and **CSRF protection is off** (CSRF needs a cookie the
+  browser sends by itself; our card is in a header only our app adds).
+  Full picture: //stateless-and-csrf.puml//
+end note
+
 API --> APP : 16. "You are customer. Your role is CUSTOMER."\n//200 OK { sub, username, roles }//
 deactivate API
 APP --> B : 17. "Hello, customer"
