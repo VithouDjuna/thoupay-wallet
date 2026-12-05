@@ -11,6 +11,9 @@
   Seed users: `customer`, `merchant`, `ops-admin`, `finance-admin`, `auditor`, `no-role` (only default-roles), all with passwords (first try: 4 had none).
 - **Next (start here):** export the realm with `kc.sh export --realm thoupay --users realm_file` → `infra/compose/keycloak/import/` in git,
   mount it + `--import-realm`, prove on a fresh Keycloak DB. Watch: the export holds password hashes + the `thoupay-api` secret (local only, say so in the runbook).
+  2026-12-05: export done (`infra/compose/keycloak/import/thoupay-realm.json`, not committed). Removing the `thoupay-api` secret by hand.
+  Developer asked "what if we miss a secret?" → follow-up (tech lead call): add **gitleaks** secret scanning to CI (+ optional pre-commit hook)
+  after WAL-0.5; a leaked secret is rotated, not just deleted from git.
   Hold for AC 1: `no-role` still has `default-roles-thoupay` (offline_access, uma_authorization) in the token → mapping must keep only business roles.
 
 ## Older: WAL-0.5 Keycloak, step 1 = Keycloak's own DB user
