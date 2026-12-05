@@ -191,6 +191,14 @@ note right of API
   Story: a real card gets you into the **lobby**.
   Each **room** (a protected endpoint) needs a role. No role = room stays locked (403).
   //GET /api/v1/me// is the lobby: any logged-in person may ask "who am I?"
+
+  **What the door says when it refuses** //(problem+json)//
+  The security filter (Spring Security) stands at the **front door**, before the receptionist
+  (Spring MVC error handling). So 401/403 need their own handlers:
+  //AuthenticationEntryPoint// (401) and //AccessDeniedHandler// (403).
+  To the caller: a **short, general** message, e.g. //"detail": "Authentication required"//.
+  Never the exact reason ("signature invalid", "wrong iss"): that teaches an attacker what to fix.
+  The exact reason goes to the **server log**, with the same //traceId// as the response.
 end note
 
 note over KC, API
