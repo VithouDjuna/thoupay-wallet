@@ -46,9 +46,12 @@
   `KeycloakJwtAuthenticationConverterTest` (they chose `jwtEncoder` + full context over hand-built `Jwt`; fine) with `containsExactly("ROLE_CUSTOMER")`.
   `./gradlew clean test` green (8 executed). Gave logging standard (tech lead call): ECS JSON in WAL-0.6, SLF4J fluent `addKeyValue`, levels, never log tokens/PII.
   Developer's own lib `thoueasy-pipeline` removed from build: parked until the first multi-step business ticket (see memory), they spent 7 days on it.
-  **Next:** fix `testMeApi`: input roles `["CUSTOMER","offline_access"]`, `containsExactly`/literal `"CUSTOMER"` (not `hasItem(Role.CUSTOMER.name())`),
-  red check with the `ROLES_` typo; then `/me` no-role test (200, `roles: []`), point 401 tests at `/me`, "signed by another realm" test (other key),
-  `MeRecord` roles: `startsWith("ROLE_")` + `substring` instead of `replace`. Still open in AC 1: 401 `problem+json`. Then AC 2 (OPS_ADMIN 403).
+  Done later: `testMeApi` with `["CUSTOMER","offline_access"]` + `Matchers.contains`, red with the `ROLES_` typo ("USTOMER"), `MeRecord` uses
+  `startsWith(ROLE_PREFIX)` + `substring(ROLE_PREFIX.length())`. Green. Developer pushed back on a separate no-role `/me` test ("already covered by
+  404 test") → kept it (AC is about the body `roles: []`; hidden coverage), dropped its red check. They were tired, stopped ~midnight.
+  **Next (start here), AC 1 remaining list (agreed):** 1. `testMeApiWithoutRoles` (no realm_access → 200, `roles: []`, no red check needed)
+  2. expired + no-token tests → URL `/api/v1/me` 3. token signed with a different RSA key, right issuer → 401 4. own `AuthenticationEntryPoint`
+  → 401 `problem+json`, assert content type. Then AC 2 (OPS_ADMIN-only endpoint, CUSTOMER → 403 problem+json), AC 3 (one PR line why no real Keycloak).
   Hold nits: unused imports (converter, MeController), `jakarta.annotation.Nonnull` vs jspecify, `MeRecord` → `MeResponse`, `KeycloakParameters` renamed `JwtParameters`?
   Developer got frustrated when Claude dropped tech labels ("why you always mix everything") → always "door (Spring Boot API)", one thing per message.
   `login-pkce.puml` = the one growing story diagram; add each new concept there, always label "guard (Keycloak)", "door (Spring Boot API)".
