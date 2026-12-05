@@ -312,6 +312,7 @@ note over API
   **Not** //jwt()// (MockMvc helper): it tells the Spring Boot API "skip the check, pretend
   they're logged in", so it can't prove "expired JWT token -> 401".
   Real Keycloak in Testcontainers: most real, but slow (~20-30 s). Maybe later, one end-to-end test.
+  Full picture (key pair, the issuer trap in a hand-made decoder, which card proves what): //test-card-printer.puml//
 end note
 
 note over B, T
