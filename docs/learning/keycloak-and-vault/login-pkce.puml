@@ -1,5 +1,5 @@
 @startuml login-pkce
-title How a customer logs in to ThouPay (WAL-0.5)\nLogin with PKCE (Proof Key for Code Exchange)
+title ThouPay login: the whole story (WAL-0.5)\nThis diagram grows: every new idea we learn is added here.
 
 skinparam shadowing false
 skinparam defaultFontSize 13
@@ -11,109 +11,163 @@ actor "Customer\n//(you, the visitor)//" as B
 participant "Customer web app\n//(your helper)//\nlocalhost:5173" as APP
 participant "Keycloak\n//(the guard desk)//\nlocalhost:8000" as KC
 participant "Spring Boot API\n//(the office door)//\nlocalhost:8080" as API
+actor "Thief" as T
 
-note over B, API
+note over B, T
   **The story: you visit an office**
 
-  You want to go into an office. That is our **API**.
-  You can't just walk in.
+  You want to go into an office. That is our **API**. You can't just walk in.
   Your helper (our **web app**) sends you to the guard desk (**Keycloak**).
-  You show your ID to the guard.
-  The guard gives you a **visitor card**. That is the **token**.
+  You show your ID to the guard. The guard gives you a **visitor card** (the **token**).
   Now you only show the card at the door.
+  Only the guard sees your ID (your password). Your helper and the door never see it.
 
-  Only the guard sees your ID (your password).
-  Your helper never sees it. The door never sees it.
+  **How to read:** start at the top and go down. Full line = a question. Dotted line = the answer.
+  Small //italic// text = the real tech name.
+end note
 
-  **How to read:** start at the top and go down.
-  Full line = a question. Dotted line = the answer.
+== Part 0: setting up the guard desk (done once, saved in git) ==
+
+note over KC
+  **Realm** = one office building with its own guard desk:
+  its own people, its own roles, its own stamp. Ours is **thoupay**.
+
+  **Roles:** CUSTOMER, MERCHANT, OPS_ADMIN, FINANCE_ADMIN, AUDITOR
+
+  **Clients** = who may ask the guard for cards:
+  | **client** | **who** | **settings** |
+  | thoupay-customer-web | customer app | public, PKCE S256, back to :5173 |
+  | thoupay-admin-web | admin app | public, PKCE S256, back to :5174 |
+  | thoupay-api | the door | confidential, NO login flow at all |
+
+  **Test users:** customer, merchant, ops-admin, finance-admin, auditor, no-role
+  //(password = <username>-local, LOCAL ONLY, see the runbook)//
+end note
+
+note over APP, KC
+  **The 3 switches on a web app client, and why**
+  - **Client authentication OFF** (public): the helper has no password for the guard.
+    It lives in the browser, and anyone can read its code (F12), so it can't hide one.
+  - **Standard flow ON**: you walk to the guard yourself and type the password there.
+  - **Direct access grants OFF**: the helper may NOT take your password to the guard.
+    If it could, the app would see your password.
+end note
+
+note over KC, API
+  **Saved in git, without secrets**
+  The setup lives in //infra/compose/keycloak/import/thoupay-realm.json//.
+  A fresh Keycloak builds the whole realm from it (//--import-realm//).
+  //export-realm.sh// removes the **guard's stamp** (signing keys) and client secrets,
+  so every new Keycloak makes its own. Real secrets never go in git.
+  Test users with throwaway passwords are OK: local only.
+  //Production later: a pipeline applies the realm (BFF decision D32).//
 end note
 
 == Part A: your helper makes a secret word ==
 
 B -> APP : 1. "I want to log in"
 activate APP
-APP -> APP : 2. make a secret word: "abc123"\nkeep it\nmake a mixed-up copy of it
+APP -> APP : 2. pick a secret apple: "abc123..."\nmake juice from it (SHA-256)\nsave the apple in sessionStorage
 note right of APP
-  **Story:** your helper writes a secret word.
-  They keep it in their pocket.
-  They make a mixed-up copy of the word.
-  Nobody can change the copy back into the word.
-  The guard will only get the copy.
+  **apple** = //code_verifier// (the secret, kept by the helper)
+  **juice** = //code_challenge// = SHA-256(apple)
+  **Hashing, not encryption:** apple -> juice is easy,
+  juice -> apple is impossible. Nobody has a key to undo it.
 
-  //Tech: word = code_verifier,//
-  //copy = code_challenge (SHA-256). This is PKCE.//
+  Why sessionStorage? The page is about to leave for Keycloak,
+  and that wipes JS memory. sessionStorage survives.
 end note
 deactivate APP
 
-== Part B: you go to the guard and come back ==
+== Part B: you go to the guard and come back (the address bar: others can see it) ==
 
-B -> KC : 3. you go to the guard with a note:\n"I come from thoupay-customer-web.\nSend me back to localhost:5173.\nHere is the mixed-up copy."
+B -> KC : 3. you go to the guard with a note:\n"I come from thoupay-customer-web.\nSend me back to localhost:5173.\nHere is the juice."
 KC -> KC : 4. is localhost:5173 on my list?
 note right of KC
-  **Story:** the guard has a list of safe places.
-  The guard only sends you back to a place on the list.
-  A bad person can't say "send them to me".
-
   **Not on the list?** The guard says no.
-  //Tech: "Valid redirect URIs" in Keycloak.//
+  //Error: Invalid parameter: redirect_uri//
+  (A bad site can't say "send them to me".)
+  //Setting: "Valid redirect URIs"//
+
+  **No juice?** The guard says no too.
+  //Error: Missing parameter: code_challenge_method//
+  //Setting: "PKCE Method = S256"//
 end note
 KC --> B : 5. "Show me your ID, please"
-B -> KC : 6. you show your ID\n(username + password)
-KC -> KC : 7. ID is OK.\nkeep the mixed-up copy for later
-KC --> B : 8. here is a **ticket** (code=XYZ).\ngo back to your helper
+B -> KC : 6. you show your ID (username + password)
+KC -> KC : 7. ID is OK.\nkeep the juice next to ticket XYZ
+note right of KC
+  Keycloak 26 also wants email + first + last name.
+  Missing? It stops at "Verify profile".
+  (Our test users have them.)
+end note
+KC --> B : 8. here is a **ticket** (code=XYZ), go back to your helper
 note right of B
-  **Story:** the ticket is NOT the visitor card.
-  You can use it only one time.
-  It stops working after a few seconds.
-  //Tech: the one-time "authorization code".//
+  The ticket is NOT the card. It works once, for a few seconds.
+  //the one-time "authorization code"//
 end note
 B -> APP : 9. you give the ticket to your helper
+T -> T : may steal ticket XYZ and the juice\n(browser history, a bad extension, logs)
 
-== Part C: your helper trades the ticket for a card ==
+== Part C: your helper trades the ticket for a card (direct call, not the address bar) ==
 
 activate APP
-APP -> KC : 10. helper phones the guard:\n"here is ticket XYZ.\nthe secret word is abc123"
+APP -> KC : 10. "here is ticket XYZ + my apple abc123..."
 activate KC
-KC -> KC : 11. do I know this phone number?\n(localhost:5173)
+KC -> KC : 11. do I know this caller? (localhost:5173)
 note right of KC
-  **Story:** the guard only answers
-  phone numbers they know.
-
-  **Unknown number?** The guard does not answer.
-  //Tech: "Web origins" in Keycloak (CORS error).//
+  **Unknown?** The browser blocks the answer.
+  //CORS error. Setting: "Web origins"//
 end note
-KC -> KC : 12. mix up "abc123".\nis it the same as the copy from step 7?
-note right of KC
-  **Story:** a thief steals the ticket.
-  The thief still can't get a card.
-  Why? The thief does not know the secret word.
-  The word stayed in the helper's pocket.
-
-  **Not the same?** No card.
-end note
-KC --> APP : 13. here is the **visitor card** (token).\nit has your name and role: CUSTOMER
+KC -> KC : 12. make juice from the apple.\nsame as the juice from step 7? **YES**
+KC --> APP : 13. here is the **visitor card** (token)
 deactivate KC
 note right of APP
-  //Tech: the card is a JWT (JSON Web Token).//
-  //Keycloak signs it, so nobody can make a fake one.//
+  //The card is a JWT (JSON Web Token), signed with the guard's stamp.//
+  Inside (real example from our Keycloak):
+  //"iss": "http://localhost:8000/realms/thoupay"//    <- who made the card
+  //"preferred_username": "customer"//
+  //"realm_access": { "roles": ["CUSTOMER", ...] }//
 end note
 
-== Part D: your job in this ticket: the door checks the card ==
+T -> KC : ticket XYZ + a made-up apple "hello"
+KC -> KC : juice of "hello" is not the saved juice
+KC --> T : <color:red>**NO card**</color> (no apple, no card)
+
+== Part D: the door checks the card (your part of the ticket) ==
 
 APP -> API : 14. "Who am I?" + show the card\n//GET /api/v1/me, Authorization: Bearer <token>//
 activate API
-API -> API : 15. the door checks the card:\n- is the guard's stamp real? (signature)\n- is it from THIS office? (issuer = realm thoupay)\n- is it still good today? (expiry)
+API -> API : 15. the door checks the card:\n- real stamp from our guard? //(signature)//\n- made by OUR guard? //(issuer = iss)//\n- still good? //(expiry)//
 note right of API
-  **Story:** the door never asks for your ID.
-  It only trusts the guard's stamp.
-
-  **One check fails?** The door stays closed.
-  //Tech: 401 Unauthorized.//
+  **One check fails?** The door stays closed. //401 Unauthorized//
+  The door never asks for your ID. It only trusts the guard's stamp.
 end note
-API --> APP : 16. "You are <username>. Your role is CUSTOMER."\n//200 OK { sub, username, roles }//
+
+note over KC, API
+  **The issuer trap** //(design Q1, open)//
+  The card says who made it: //iss = http://localhost:8000/realms/thoupay//
+  (the address the **browser** used to reach the guard).
+
+  **App on your laptop (today):** it reaches the guard at //localhost:8000// too. Names match. OK.
+  **App in a container (later):** inside a container, "localhost" is the container itself.
+  So the app reaches the guard at //http://keycloak:8080//, the service name.
+  Same guard, **two different names**. If the door expects the wrong one: 401 with a valid card.
+
+  //Solution: added here once we decide it in design Q1.//
+end note
+
+API --> APP : 16. "You are customer. Your role is CUSTOMER."\n//200 OK { sub, username, roles }//
 deactivate API
-APP --> B : 17. "Hello, <username>"
+APP --> B : 17. "Hello, customer"
 deactivate APP
+
+note over B, T
+  **Remember in 4 lines**
+  1. The password only goes to the guard (Keycloak). Never to the app, never to the API.
+  2. The juice goes at the start, the apple at the end. No apple, no card (PKCE).
+  3. The door checks the card's stamp, maker and date. It never calls the guard for that.
+  4. Setup is saved in git without secrets. A fresh Keycloak rebuilds it and makes its own stamp.
+end note
 
 @enduml
