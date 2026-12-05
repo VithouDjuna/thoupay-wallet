@@ -126,3 +126,34 @@ and Vault (`thoupay-secret`).
 | Vault is fine, but the DB login fails (`password authentication failed` or no password) | Vault is empty: `secret/thoupay-wallet` is missing or old. A missing secret is not an error for Spring, it just gets no credentials | `bash infra/compose/vault/vault-setup.sh` (copies the values from `.env` into Vault). Check: `docker exec thoupay-secret vault kv get secret/thoupay-wallet` (needs a login) |
 | Keycloak crashes: `permission denied for table databasechangelog` | Your `pgdata` volume is older than WAL-0.5: Keycloak's tables belong to `admin`, not `AUTH_DB_USER`. Init scripts in `db/init` run only on an **empty** volume | Easy: reset only Postgres: `docker compose --profile core down`, `docker volume rm compose_pgdata` (if it's "in use": `docker rm thoupay-db` first), `up -d`. Loses the tables and Keycloak data, Vault is untouched. Keep data: as `PG_USER` in `thoupay_auth`, give every table to the new user (`ALTER TABLE ... OWNER TO <AUTH_DB_USER>`, generated with `SELECT format(...)` over `pg_tables`). Don't use `REASSIGN OWNED BY admin` (it moves the database ownership too) |
 | App starts but `flyway_schema_history` is missing in `thoupay` | The app's URL points at another database (for example `/postgres`) | `SPRING_DATASOURCE_URL` must end with `/thoupay` (see `backend/.env.example`) |
+
+## Keycloak realm `thoupay` (WAL-0.5)
+
+**LOCAL ONLY.** Production never imports this realm.
+
+- Admin console: http://localhost:8000 (login: `KC_USER` / `KC_PASSWORD` from `infra/compose/.env`).
+- The realm comes from `infra/compose/keycloak/import/thoupay-realm.json`. Keycloak imports it on start **only if `thoupay` doesn't exist yet**
+  (so after a fresh volume it comes back by itself; on an existing one the log says `Realm 'thoupay' already exists. Import skipped`).
+- Changed something in the admin UI? Run `bash infra/compose/keycloak/export-realm.sh`, then commit the JSON. The script removes keys and secrets,
+  and fails if any are left.
+
+### Test users (throwaway passwords)
+
+| Username | Role | Password |
+|---|---|---|
+| `customer` | CUSTOMER | `customer-local` |
+| `merchant` | MERCHANT | `merchant-local` |
+| `ops-admin` | OPS_ADMIN | `ops-admin-local` |
+| `finance-admin` | FINANCE_ADMIN | `finance-admin-local` |
+| `auditor` | AUDITOR | `auditor-local` |
+| `no-role` | (none) | `no-role-local` |
+
+Every user also has `<username>@thoupay.local`, a first name and the last name `Test`. Keycloak 26 asks for these at the first login
+("Verify profile") if they're missing.
+
+| What you see | Cause | Fix |
+|---|---|---|
+| Login in the web app stops at "Update account information" | A new user has no email, first name or last name | Fill them in (Users → user → Details), then run `export-realm.sh` |
+| Login error `Missing parameter: code_challenge_method` | The client forces PKCE (S256) and the app didn't send a challenge | Expected for anything not using PKCE. The web apps send it through `oidc-client-ts` |
+| Login error `Invalid parameter: redirect_uri` | The app's URL isn't in the client's "Valid redirect URIs" | Customer app = `http://localhost:5173/*`, admin app = `http://localhost:5174/*` |
+| Fresh volume, but realm `thoupay` is missing | The import folder wasn't mounted (empty folder) | `docker exec thoupay-auth ls /opt/keycloak/data/import` must show `thoupay-realm.json`. Run compose from `infra/compose` |
