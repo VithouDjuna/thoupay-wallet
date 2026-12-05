@@ -76,6 +76,13 @@ note right of APP
 
   Why sessionStorage? The page is about to leave for Keycloak,
   and that wipes JS memory. sessionStorage survives.
+
+  **Can a thief read the apple from sessionStorage?**
+  Only with a bad script running inside OUR page (//XSS//).
+  Other websites can't read it, and it lives only a few seconds.
+  But a bad script could also steal the card itself, which is worse.
+  So the real defense is: no bad scripts (//CSP//, never trust user input in the page),
+  delete the apple right after use, and in production keep the card on the server (//BFF, D32//).
 end note
 deactivate APP
 
