@@ -1,0 +1,10 @@
+#!/bin/bash
+set -euo pipefail
+
+psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
+     -v user="$AUTH_DB_USER" -v pw="$AUTH_DB_PASSWORD" <<'EOSQL'
+CREATE ROLE :"user" LOGIN PASSWORD :'pw';
+ALTER DATABASE thoupay_auth OWNER TO :"user";
+REVOKE CONNECT ON DATABASE thoupay FROM PUBLIC;
+REVOKE CONNECT ON DATABASE thoupay_auth FROM PUBLIC;
+EOSQL
