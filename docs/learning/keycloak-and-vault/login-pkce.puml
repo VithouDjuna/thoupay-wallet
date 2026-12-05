@@ -1,0 +1,50 @@
+@startuml login-pkce
+title Login with PKCE: customer web app + Keycloak (WAL-0.5)
+
+actor "Browser (you)" as B
+participant "Customer web app\nlocalhost:5173" as APP
+participant "Keycloak\nlocalhost:8000\nrealm thoupay" as KC
+participant "Spring Boot API\n(yours)" as API
+
+B -> APP : 1. click "Login"
+activate APP
+APP -> APP : make secret = "abc123" (keep it)\nfingerprint = SHA-256("abc123")
+note right of APP
+  PKCE: the secret is one half of the ticket.
+  Only the fingerprint leaves the app.
+end note
+deactivate APP
+
+== Whole-page moves (checked: Valid redirect URIs) ==
+
+B -> KC : 2. page moves to Keycloak\n(client_id=thoupay-customer-web, fingerprint)
+KC --> B : 3. login page
+B -> KC : user + password
+KC -> KC : 4. is http://localhost:5173/* a\nVALID REDIRECT URI?
+KC --> B : page moves back to the app\nwith a one-time login code
+B -> APP : open localhost:5173/...?code=...
+
+== Background call from JavaScript (checked: Web origins + PKCE) ==
+
+activate APP
+APP -> KC : 5. fetch: login code + secret "abc123"
+activate KC
+KC -> KC : origin http://localhost:5173\nin WEB ORIGINS?
+KC -> KC : SHA-256(secret) == fingerprint?\n(PKCE, method S256)
+note right of KC
+  A thief with only the code fails here:
+  they don't have the secret.
+end note
+KC --> APP : 6. TOKEN (JWT with roles, e.g. CUSTOMER)
+deactivate KC
+
+== Your part of the ticket ==
+
+APP -> API : 7. GET /api/v1/me\nAuthorization: Bearer <token>
+activate API
+API -> API : check signature, issuer, expiry\nmap roles -> Spring authorities
+API --> APP : 200 { sub, username, roles: ["CUSTOMER"] }
+deactivate API
+deactivate APP
+
+@enduml
