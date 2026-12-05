@@ -287,6 +287,11 @@ note over KC, API
   -> any pod can answer any request, and **CSRF protection is off** (CSRF needs a cookie the
   browser sends by itself; our card is in a header only our app adds).
   Full picture: //stateless-and-csrf.puml//
+
+  **What makes the door able to check cards at all?**
+  One starter: //spring-boot-starter-oauth2-resource-server// ("resource server" = OAuth2's name for the door).
+  Step by step inside the door (open paths -> card reader -> card checker -> role mapper -> 401/403/200):
+  //resource-server-flow.puml//
 end note
 
 API --> APP : 16. "You are customer. Your role is CUSTOMER."\n//200 OK { sub, username, roles }//
