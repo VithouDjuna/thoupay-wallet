@@ -8,107 +8,112 @@ skinparam noteBorderColor #C9A227
 skinparam sequenceGroupBorderColor #888888
 
 actor "Customer\n//(you, the visitor)//" as B
-participant "Customer web app\n//(your assistant)//\nlocalhost:5173" as APP
-participant "Keycloak\n//(security desk)//\nlocalhost:8000" as KC
+participant "Customer web app\n//(your helper)//\nlocalhost:5173" as APP
+participant "Keycloak\n//(the guard desk)//\nlocalhost:8000" as KC
 participant "Spring Boot API\n//(the office door)//\nlocalhost:8080" as API
 
 note over B, API
-  **The real-life story: visiting an office building**
+  **The story: you visit an office**
 
-  You want to enter an office (our **API**). You can't just walk in.
-  Your assistant (our **web app**) sends you to the security desk (**Keycloak**).
-  You show your ID there. Security gives you a **visitor badge** (the **token**).
-  From then on, you just show the badge at the door. No ID needed again.
+  You want to go into an office. That is our **API**.
+  You can't just walk in.
+  Your helper (our **web app**) sends you to the guard desk (**Keycloak**).
+  You show your ID to the guard.
+  The guard gives you a **visitor card**. That is the **token**.
+  Now you only show the card at the door.
 
-  Why this is good: only the security desk ever sees your ID (your password).
-  The assistant and the door never see it.
+  Only the guard sees your ID (your password).
+  Your helper never sees it. The door never sees it.
 
-  **How to read:** time goes top to bottom. Solid arrow = asking. Dashed arrow = answering.
+  **How to read:** start at the top and go down.
+  Full line = a question. Dotted line = the answer.
 end note
 
-== Part A: before you go, your assistant picks a secret word ==
+== Part A: your helper makes a secret word ==
 
 B -> APP : 1. "I want to log in"
 activate APP
-APP -> APP : 2. picks a secret word, e.g. "abc123",\nand keeps it.\nMakes a scrambled copy of it (SHA-256)
+APP -> APP : 2. make a secret word: "abc123"\nkeep it\nmake a mixed-up copy of it
 note right of APP
-  **Real life:** your assistant writes a secret word
-  on a paper and keeps it in their pocket.
-  They give security only a **scrambled copy**,
-  which no one can turn back into the word.
+  **Story:** your helper writes a secret word.
+  They keep it in their pocket.
+  They make a mixed-up copy of the word.
+  Nobody can change the copy back into the word.
+  The guard will only get the copy.
 
-  //Tech: secret = code_verifier,//
-  //scrambled copy = code_challenge. This is PKCE.//
+  //Tech: word = code_verifier,//
+  //copy = code_challenge (SHA-256). This is PKCE.//
 end note
 deactivate APP
 
-== Part B: you walk to the security desk and come back ==
+== Part B: you go to the guard and come back ==
 
-B -> KC : 3. you walk to security, carrying a note:\n"I'm from thoupay-customer-web,\nsend me back to localhost:5173,\nhere is the scrambled copy"
-KC -> KC : 4. is "localhost:5173" on our\nlist of allowed return addresses?
+B -> KC : 3. you go to the guard with a note:\n"I come from thoupay-customer-web.\nSend me back to localhost:5173.\nHere is the mixed-up copy."
+KC -> KC : 4. is localhost:5173 on my list?
 note right of KC
-  **Real life:** security only sends people back
-  to addresses on its approved list.
-  A stranger can't say "send them to MY house".
+  **Story:** the guard has a list of safe places.
+  The guard only sends you back to a place on the list.
+  A bad person can't say "send them to me".
 
-  **If not on the list:** you get turned away.
+  **Not on the list?** The guard says no.
   //Tech: "Valid redirect URIs" in Keycloak.//
 end note
-KC --> B : 5. "Please show your ID"
+KC --> B : 5. "Show me your ID, please"
 B -> KC : 6. you show your ID\n(username + password)
-KC -> KC : 7. ID is OK.\nSecurity keeps the scrambled copy for later
-KC --> B : 8. gives you a **pickup slip** (code=XYZ)\nand sends you back to your assistant
+KC -> KC : 7. ID is OK.\nkeep the mixed-up copy for later
+KC --> B : 8. here is a **ticket** (code=XYZ).\ngo back to your helper
 note right of B
-  **Real life:** the slip is NOT the badge yet.
-  It works only once, and only for a few seconds.
+  **Story:** the ticket is NOT the visitor card.
+  You can use it only one time.
+  It stops working after a few seconds.
   //Tech: the one-time "authorization code".//
 end note
-B -> APP : 9. you hand the slip to your assistant
+B -> APP : 9. you give the ticket to your helper
 
-== Part C: your assistant swaps the slip for a badge ==
+== Part C: your helper trades the ticket for a card ==
 
 activate APP
-APP -> KC : 10. assistant calls security:\n"here is slip XYZ, and the secret word is abc123"
+APP -> KC : 10. helper phones the guard:\n"here is ticket XYZ.\nthe secret word is abc123"
 activate KC
-KC -> KC : 11. is this call coming from\na known caller (localhost:5173)?
+KC -> KC : 11. do I know this phone number?\n(localhost:5173)
 note right of KC
-  **Real life:** security only answers calls
-  from phone numbers it knows.
+  **Story:** the guard only answers
+  phone numbers they know.
 
-  **If unknown:** the call is blocked.
+  **Unknown number?** The guard does not answer.
   //Tech: "Web origins" in Keycloak (CORS error).//
 end note
-KC -> KC : 12. scramble "abc123".\nDoes it match the copy from step 7?
+KC -> KC : 12. mix up "abc123".\nis it the same as the copy from step 7?
 note right of KC
-  **Real life:** a thief who stole the pickup slip
-  still can't get a badge, because they don't
-  know the secret word. It never left the
-  assistant's pocket.
+  **Story:** a thief steals the ticket.
+  The thief still can't get a card.
+  Why? The thief does not know the secret word.
+  The word stayed in the helper's pocket.
 
-  **If no match:** no badge.
+  **Not the same?** No card.
 end note
-KC --> APP : 13. here is the **visitor badge** (token)\nwith your name and role, e.g. CUSTOMER
+KC --> APP : 13. here is the **visitor card** (token).\nit has your name and role: CUSTOMER
 deactivate KC
 note right of APP
-  //Tech: the badge is a JWT (JSON Web Token),//
-  //signed by Keycloak so nobody can fake it.//
+  //Tech: the card is a JWT (JSON Web Token).//
+  //Keycloak signs it, so nobody can make a fake one.//
 end note
 
-== Part D: your part of the ticket, the door checks the badge ==
+== Part D: your job in this ticket: the door checks the card ==
 
-APP -> API : 14. "Who am I?" + shows the badge\n//GET /api/v1/me, Authorization: Bearer <token>//
+APP -> API : 14. "Who am I?" + show the card\n//GET /api/v1/me, Authorization: Bearer <token>//
 activate API
-API -> API : 15. the door checks the badge:\n- real stamp from our security? (signature)\n- from THIS building? (issuer = realm thoupay)\n- not expired? (expiry)
+API -> API : 15. the door checks the card:\n- is the guard's stamp real? (signature)\n- is it from THIS office? (issuer = realm thoupay)\n- is it still good today? (expiry)
 note right of API
-  **Real life:** the door never asks for your ID.
-  It only trusts the security desk's stamp.
+  **Story:** the door never asks for your ID.
+  It only trusts the guard's stamp.
 
-  **If any check fails:** door stays shut
-  //(401 Unauthorized).//
+  **One check fails?** The door stays closed.
+  //Tech: 401 Unauthorized.//
 end note
-API --> APP : 16. "You are <username>, role CUSTOMER"\n//200 OK { sub, username, roles }//
+API --> APP : 16. "You are <username>. Your role is CUSTOMER."\n//200 OK { sub, username, roles }//
 deactivate API
-APP --> B : 17. shows "Hello, <username>"
+APP --> B : 17. "Hello, <username>"
 deactivate APP
 
 @enduml
