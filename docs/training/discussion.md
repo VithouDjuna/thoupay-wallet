@@ -1,6 +1,15 @@
-# Current discussion (2026-12-03)
+# Current discussion (2026-12-05)
 
-## Now: WAL-0.5 Keycloak, step 1 = Keycloak's own DB user (in progress)
+## 2026-12-05 update (read first)
+- Step 1 (Keycloak DB user) ✅ committed `2259d18` + runbook row `320e20a`.
+- Learned PKCE by chat (apple = verifier, juice = challenge, hashing ≠ encryption). Diagrams: `docs/learning/keycloak-and-vault/pkce-cheatsheet.puml` (+ 3 others).
+- **D32** (tech lead call): browser PKCE now, BFF for production; own ticket before Phase 9.
+- Built by hand in the admin UI, verified by Claude through the admin API: realm `thoupay`, 5 realm roles, user `customer` (CUSTOMER, password set,
+  no required actions), client `thoupay-customer-web` (public, standard flow only, redirect `http://localhost:5173/*`, web origin `http://localhost:5173`).
+- **Missing:** PKCE not enforced on the client (no `pkce.code.challenge.method=S256`). Clients `thoupay-api`, `thoupay-admin-web` not created.
+  Nothing exported yet: the realm lives only in the volume → next: realm export → import file in git, loaded at start.
+
+## Older: WAL-0.5 Keycloak, step 1 = Keycloak's own DB user
 Branch `feature/WAL-0.5-keycloak` (ticket says `...-keycloak-auth`; harmless). Overview given in chat. Ticket port fixed 8080 → 8000 (`5ea6b20`).
 New date for WAL-0 not picked yet ("decide at the end of a session once we see the pace"); Sun 2026-12-06 will slip.
 
