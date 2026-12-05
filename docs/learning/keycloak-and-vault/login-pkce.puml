@@ -193,14 +193,21 @@ note over KC, API
 end note
 
 note over KC, API
-  **The clock trap** //(design Q2, open)//
-  The card has two times written by the **guard's clock**:
+  **The clock trap** //(design Q2, decided 2026-12-05)//
+  The card (JWT token) has two times written by the **guard's (Keycloak's) clock**:
   //iat// = "made at", //exp// = "good until" (ours: 5 minutes after //iat//).
-  The door checks them with **its own clock**.
+  The door (Spring Boot API) checks them with **its own clock**.
   If the two clocks differ a little (containers, laptops, VMs drift):
   - door's clock **ahead**: a fresh card looks **expired** too early -> 401
   - door's clock **behind**: a card made "in the future" may look wrong
-  //Solution: added here once we decide it in design Q2.//
+
+  **Solution: 3 layers**
+  1. **Keep clocks in sync** (//NTP//, ops). This is the main fix.
+     Watch out: Docker Desktop's VM clock can fall behind after the laptop sleeps.
+  2. **Small grace time:** the door accepts a card up to **60 s** after //exp//
+     (Spring's default, //JwtTimestampValidator//). Not 1 hour: a stolen 5-min card would work 65 min.
+  3. **The web app recovers:** on an expired-card 401, it gets a fresh card and tries once more.
+  Clocks off by more than 60 s? Still 401. That's why ops alerts on clock drift.
 end note
 
 API --> APP : 16. "You are customer. Your role is CUSTOMER."\n//200 OK { sub, username, roles }//
