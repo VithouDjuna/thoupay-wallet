@@ -188,8 +188,8 @@ A **flow** (or "grant type") is one recipe for getting tokens. The main ones:
 WHO              WHAT HAPPENS
 ───              ────────────
 User         1.  Clicks "Log in" in the React app                                        ← START
-React app    2.  Makes a random secret (code_verifier) and keeps it in memory.
-                 Computes a fingerprint of it (code_challenge)
+React app    2.  Makes a random secret (code_verifier) and keeps it in sessionStorage
+                 (the redirect wipes JS memory). Computes its SHA-256 hash (code_challenge)
 React app    3.  REDIRECTS the browser to Keycloak's login page, with:
                  client_id=thoupay-web, redirect_uri=<back to the app>, code_challenge
 Keycloak     4.  Shows its login page. The user types username + password HERE, on Keycloak,
@@ -206,7 +206,7 @@ API          9.  Checks the token (Part 8). Valid → 200 with Alice's data     
 Why so many steps?
 - **Step 4:** the password only ever goes to Keycloak. Your React app and your API never see it.
 - **Step 5:** the code travels in the URL, where it could leak (browser history, logs). That's why it's not the token itself, and only works once.
-- **Step 7, PKCE:** a stolen code is useless without the `code_verifier`, which never left the app's memory.
+- **Step 7, PKCE:** a stolen code is useless without the `code_verifier`, which never travels in the URL. Keycloak hashes it and compares the result with the saved `code_challenge`. Picture it: `pkce-cheatsheet.puml`.
 
 ---
 
