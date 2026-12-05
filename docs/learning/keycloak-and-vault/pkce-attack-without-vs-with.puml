@@ -1,0 +1,83 @@
+@startuml pkce-attack-without-vs-with
+title A thief steals the ticket: WITHOUT PKCE vs WITH PKCE
+
+skinparam shadowing false
+skinparam defaultFontSize 13
+skinparam noteBackgroundColor #FFFBE6
+skinparam noteBorderColor #C9A227
+skinparam sequenceGroupBorderColor #888888
+
+participant "Your helper\n//(customer web app)//" as APP
+participant "Browser address bar\n//(many eyes can see it)//" as URL
+participant "Guard\n//(Keycloak)//" as KC
+actor "Thief\n//(e.g. a bad browser extension)//" as T
+
+note over APP, T
+  **Why is the ticket easy to steal?**
+  The guard sends the ticket back in the address bar: //localhost:5173/?code=XYZ//
+  A bad browser extension, the browser history or a log file can see it.
+
+  **Why can't the helper use a password with the guard?**
+  Our web app runs in the customer's browser. Anyone can open its code (F12).
+  So it can't hide a password. //(Tech: it is a "public client", no client secret.)//
+end note
+
+== Story 1: WITHOUT PKCE (the attack works) ==
+
+APP -> URL : go to the guard\n//(no juice, nothing secret)//
+URL -> KC : customer wants to log in
+KC -> KC : customer shows ID. OK.
+KC -> URL : here is ticket XYZ\n//?code=XYZ//
+T -> URL : the thief reads ticket XYZ
+note right of T
+  The thief is fast.
+  They use the ticket **before** the helper.
+end note
+T -> KC : "here is ticket XYZ, give me the card"\n//code=XYZ//
+KC -> KC : is the ticket real? yes.\nused before? no.\n**nothing else to check**
+KC --> T : here is the **visitor card**\n//(access token)//
+note right of T
+  <color:red>**The thief is now the customer.**</color>
+  They can see the wallet and send money.
+end note
+APP -> KC : "here is ticket XYZ"
+KC --> APP : **NO**, ticket already used
+note right of APP
+  The real helper gets nothing.
+  The customer sees an error and tries again.
+  Nobody notices the attack.
+end note
+
+== Story 2: WITH PKCE (the attack fails) ==
+
+APP -> APP : pick a secret apple and hide it\n//code_verifier//\nmake juice from it\n//code_challenge = SHA-256(apple)//
+APP -> URL : go to the guard **with the juice**\n//code_challenge=Xy9k...//
+URL -> KC : customer wants to log in + juice
+KC -> KC : customer shows ID. OK.\n**keep the juice with ticket XYZ**
+KC -> URL : here is ticket XYZ\n//?code=XYZ//
+T -> URL : the thief reads ticket XYZ\n(and the juice)
+T -> KC : "here is ticket XYZ, give me the card"\n//code=XYZ//
+KC -> KC : this ticket has juice.\n**show me the apple.**\nthe thief has no apple
+KC --> T : <color:red>**NO card**</color>
+note right of T
+  The thief has the ticket and the juice.
+  The juice can't be turned into the apple.
+  **The stolen ticket is useless.**
+end note
+note over APP, KC
+  The thief's try may also use up the ticket.
+  Then the customer just logs in again.
+  That's annoying, but **the money is safe**.
+  On a normal day there is no thief, and the real helper does this:
+end note
+APP -> KC : "here is ticket XYZ + my apple"\n//code=XYZ, code_verifier=abc123...//
+KC -> KC : make juice from the apple.\nsame as the saved juice? **YES**
+KC --> APP : here is the **visitor card**\n//(access token)//
+
+note over APP, T
+  **One line to remember:**
+  Without PKCE, the ticket alone is enough, so whoever holds it gets the card.
+  With PKCE, you need the ticket AND the apple. The apple never goes in the address bar.
+end note
+
+@enduml
