@@ -1,0 +1,61 @@
+@startuml preflight
+title CORS preflight: the 2 requests the browser sends for one fetch() (WAL-0.5)
+
+skinparam shadowing false
+skinparam defaultFontSize 13
+skinparam noteBackgroundColor #FFFBE6
+skinparam noteBorderColor #C9A227
+
+participant "Frontend code\nlocalhost:5173" as APP
+participant "Browser\n(Chrome)" as BR
+box "Spring Boot API  localhost:8080" #F5F5F5
+  participant "CorsFilter" as CORS
+  participant "BearerTokenAuthenticationFilter\n(JWT check)" as JWT
+  participant "MeController" as CTRL
+end box
+
+APP -> BR : fetch("http://localhost:8080/api/v1/me",\n  { headers: { Authorization: "Bearer <JWT token>" } })
+note right of BR
+  Browser decides: different origin (5173 ≠ 8080)
+  + an //Authorization// header = "not simple" request
+  -> **send a preflight first**. The frontend code doesn't do this; the browser does.
+end note
+
+== Request 1: preflight (a question, no JWT token) ==
+
+BR -> CORS : **OPTIONS** /api/v1/me\nOrigin: http://localhost:5173\nAccess-Control-Request-Method: GET\nAccess-Control-Request-Headers: authorization\n<color:red>(no Authorization header)</color>
+CORS -> CORS : origin in allowed origins?\nmethod GET allowed?\nheader authorization allowed?
+alt all yes
+  CORS --> BR : **200**\nAccess-Control-Allow-Origin: http://localhost:5173\nAccess-Control-Allow-Methods: GET, ...\nAccess-Control-Allow-Headers: authorization
+  note right of CORS
+    CorsFilter **answers the preflight itself**.
+    It never reaches the JWT check or the controller.
+  end note
+else origin not allowed (e.g. evil.com)
+  CORS --> BR : **403**, no Access-Control-Allow-Origin
+  BR --> APP : <color:red>blocked by CORS policy</color> (request 2 is never sent)
+end
+
+== Request 2: real call (only if request 1 said yes) ==
+
+BR -> CORS : **GET** /api/v1/me\nOrigin: http://localhost:5173\n**Authorization: Bearer <JWT token>**
+CORS -> JWT : origin allowed -> continue
+JWT -> JWT : signature, iss, exp OK?
+JWT -> CTRL : authenticated
+CTRL --> BR : **200** { sub, username, roles }\n+ Access-Control-Allow-Origin: http://localhost:5173
+BR --> APP : response
+
+note over APP, CTRL
+  **What you saw in Chrome before the CORS config:** no CorsFilter -> the preflight (no JWT token)
+  reached the JWT check -> **401** -> "blocked by CORS policy", request 2 never sent.
+
+  **What the tests copy:**
+  | //testCorsOrigin// | request 1 from localhost:5173: OPTIONS + Origin + Access-Control-Request-* , **no JWT token** -> 200 + Allow-Origin |
+  | //testUnknownOrigin// | same, Origin evil.com -> 403, no Allow-Origin |
+  A JWT token in the preflight test = a request the browser never sends; it would hide the 401 trap.
+
+  **The browser caches the preflight answer** for //Access-Control-Max-Age// seconds,
+  so it doesn't ask again before every call.
+end note
+
+@enduml

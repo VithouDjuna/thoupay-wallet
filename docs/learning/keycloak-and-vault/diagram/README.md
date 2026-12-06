@@ -8,6 +8,7 @@ Read the folders in number order. Open a `.puml` in IntelliJ (PlantUML plugin) t
 | `2-pkce/` | `pkce-verifier-challenge.puml` | How the code_verifier and code_challenge are made and checked. |
 | | `pkce-attack-without-vs-with.puml` | A stolen authorization code: the attack without PKCE vs with PKCE. |
 | `3-browser-security/` | `cors.puml` | CORS: preflight, why evil.com is blocked, why curl ignores it. |
+| | `preflight.puml` | One `fetch()` = 2 requests: the OPTIONS preflight (no JWT token) and the real call; what the CORS tests copy. |
 | | `stateless-and-csrf.puml` | Why no session (stateless) and why CSRF protection is off. |
 | `4-spring-security/` | `resource-server-flow.puml` | What the `oauth2-resource-server` starter adds, as one request flow (401 / 403 / 200). |
 | | `security-filter-chain.puml` | The `SecurityFilterChain` bean: filter order, open paths, first match wins. |
