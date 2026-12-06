@@ -5,18 +5,17 @@ import org.springframework.stereotype.Component;
 
 @Component
 class OAuth2ResourceServerCustomizer implements HttpSecurityCustomizer {
-    private final KeycloakJwtAuthenticationConverter converter;
-    private final ProblemDetailAuthenticationEntryPoint problemDetailAuthenticationEntryPoint;
+    private final AuthProblemDetailHandler authProblemDetailHandler;
 
-    OAuth2ResourceServerCustomizer(KeycloakJwtAuthenticationConverter converter, ProblemDetailAuthenticationEntryPoint problemDetailAuthenticationEntryPoint) {
-        this.converter = converter;
-        this.problemDetailAuthenticationEntryPoint = problemDetailAuthenticationEntryPoint;
+    OAuth2ResourceServerCustomizer(AuthProblemDetailHandler authProblemDetailHandler) {
+        this.authProblemDetailHandler = authProblemDetailHandler;
     }
 
     @Override
     public void customize(HttpSecurity httpSecurity) {
         httpSecurity.oauth2ResourceServer(configurer -> configurer.jwt(jwtConfigurer -> jwtConfigurer
-                        .jwtAuthenticationConverter(converter))
-                .authenticationEntryPoint(problemDetailAuthenticationEntryPoint));
+                        .jwtAuthenticationConverter(new KeycloakJwtAuthenticationConverter()))
+                .authenticationEntryPoint(authProblemDetailHandler)
+                .accessDeniedHandler(authProblemDetailHandler));
     }
 }

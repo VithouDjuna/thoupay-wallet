@@ -1,18 +1,22 @@
 package io.github.vithoudjuna.backend.identity.security;
 
+import io.github.vithoudjuna.backend.identity.Role;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
-import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.stereotype.Component;
 
 @Component
 class AuthorizedHttpRequestsCustomizer implements HttpSecurityCustomizer {
 
+    static final String[] PUBLIC_ACCESS_API = new String[]{"/actuator/health/**", "/swagger-ui/**", "/v3/api-docs/**"};
+
     @Override
     public void customize(HttpSecurity httpSecurity) {
         httpSecurity
                 .authorizeHttpRequests(registry -> registry
-                        .requestMatchers(PathPatternRequestMatcher.pathPattern("/actuator/health/**"), PathPatternRequestMatcher.pathPattern("/swagger-ui/**"), PathPatternRequestMatcher.pathPattern("/v3/api-docs/**"))
+                        .requestMatchers(PUBLIC_ACCESS_API)
                         .permitAll()
+                        .requestMatchers("/api/v1/admin/**")
+                        .hasRole(Role.OPS_ADMIN.name())
                         .anyRequest()
                         .authenticated());
     }

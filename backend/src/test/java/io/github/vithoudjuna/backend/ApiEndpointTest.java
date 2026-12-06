@@ -12,6 +12,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.RequestBuilder;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers;
 import org.springframework.util.StringUtils;
@@ -59,13 +60,13 @@ class ApiEndpointTest {
     @DisplayName("GET /api/v1/me → assert status 401")
     void testAccessTokenExpired() throws Exception {
         String accessToken = jwtGenerator.getAccessToken(builder -> builder.expiresAt(expired()));
-        expectUnauthorized(accessToken);
+        expectUnauthorized(MockMvcRequestBuilders.get("/api/v1/me").headers(httpHeaders -> httpHeaders.setBearerAuth(accessToken)));
     }
 
     @Test
     @DisplayName("GET /api/v1/me → assert status 401")
     void testMissingAuthorizationHeaderApi() throws Exception {
-        expectUnauthorized(null);
+        expectUnauthorized(MockMvcRequestBuilders.get("/api/v1/me"));
     }
 
     @Test
@@ -108,20 +109,36 @@ class ApiEndpointTest {
 
         String unknownAccessToken = jwtGenerator.getAccessToken(builder -> builder.expiresAt(notExpired()));
 
-        expectUnauthorized(unknownAccessToken);
+        expectUnauthorized(MockMvcRequestBuilders.get("/api/v1/me").headers(httpHeaders -> httpHeaders.setBearerAuth(unknownAccessToken)));
     }
 
-    private void expectUnauthorized(String accessToken) throws Exception {
-        mockMvc.perform(MockMvcRequestBuilders.get("/api/v1/me").headers(httpHeaders -> {
-                    if (StringUtils.hasText(accessToken)) {
-                        httpHeaders.setBearerAuth(accessToken);
-                    }
-                }))
+    @Test
+    void testAdminApiWithCustomerRole() throws Exception {
+        String customerRoleToken = jwtGenerator.getAccessToken(builder -> builder.expiresAt(notExpired())
+                .claim(JwtParameters.REALM_ACCESS, Map.of(
+                        JwtParameters.ROLES, List.of(Role.CUSTOMER.name())
+                )));
+
+        expectForbidden(MockMvcRequestBuilders.get("/api/v1/admin/ping").headers(httpHeaders -> httpHeaders.setBearerAuth(customerRoleToken)));
+    }
+
+    private void expectUnauthorized(RequestBuilder requestBuilder) throws Exception {
+        mockMvc.perform(requestBuilder)
                 .andExpect(MockMvcResultMatchers.status().is(401))
                 .andExpect(MockMvcResultMatchers.content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(MockMvcResultMatchers.jsonPath("$.status").value(401))
                 .andExpect(MockMvcResultMatchers.jsonPath("$.title").exists())
                 .andExpect(MockMvcResultMatchers.jsonPath("$.detail").value("Authentication is required to access this resource."))
+                .andExpect(MockMvcResultMatchers.header().exists(HttpHeaders.WWW_AUTHENTICATE));
+    }
+
+    private void expectForbidden(RequestBuilder requestBuilder) throws Exception {
+        mockMvc.perform(requestBuilder)
+                .andExpect(MockMvcResultMatchers.status().is(403))
+                .andExpect(MockMvcResultMatchers.content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(MockMvcResultMatchers.jsonPath("$.status").value(403))
+                .andExpect(MockMvcResultMatchers.jsonPath("$.title").exists())
+                .andExpect(MockMvcResultMatchers.jsonPath("$.detail").value("You are not allowed to access this resource."))
                 .andExpect(MockMvcResultMatchers.header().exists(HttpHeaders.WWW_AUTHENTICATE));
     }
 }
