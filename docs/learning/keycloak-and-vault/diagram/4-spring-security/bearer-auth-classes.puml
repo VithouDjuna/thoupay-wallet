@@ -1,0 +1,188 @@
+@startuml bearer-auth-classes
+!pragma layout smetana
+title Bearer JWT authentication: interfaces and the classes that implement them (WAL-0.5)
+
+skinparam shadowing false
+skinparam defaultFontSize 12
+skinparam noteBackgroundColor #FFFBE6
+skinparam noteBorderColor #C9A227
+skinparam classBackgroundColor #FFFFFF
+skinparam classBorderColor #555555
+hide empty members
+
+package "1 - The filter" #F7F7F7 {
+  interface "jakarta.servlet.Filter" as Filter {
+    doFilter(request, response, chain)
+  }
+  abstract class OncePerRequestFilter {
+    runs once per request
+  }
+  class BearerTokenAuthenticationFilter {
+    - bearerTokenResolver
+    - authenticationManagerResolver
+    - authenticationEntryPoint
+  }
+  interface BearerTokenResolver {
+    String resolve(request)
+  }
+  class DefaultBearerTokenResolver {
+    reads "Authorization: Bearer <JWT>"
+  }
+}
+
+package "2 - Authentication objects (input / output)" #F7F7F7 {
+  interface Authentication {
+    getPrincipal()
+    getAuthorities()
+    isAuthenticated()
+  }
+  abstract class AbstractAuthenticationToken
+  class BearerTokenAuthenticationToken <<input>> {
+    raw token string
+    not authenticated yet
+  }
+  class JwtAuthenticationToken <<output>> {
+    Jwt (claims)
+    authorities (ROLE_...)
+    authenticated
+  }
+}
+
+package "3 - Manager and provider" #EEFFEE {
+  interface AuthenticationManager {
+    Authentication authenticate(Authentication)
+  }
+  class ProviderManager {
+    - List<AuthenticationProvider> providers
+    asks each provider: supports(type)?
+  }
+  interface AuthenticationProvider {
+    Authentication authenticate(Authentication)
+    boolean supports(Class)
+  }
+  class JwtAuthenticationProvider {
+    supports BearerTokenAuthenticationToken
+    - jwtDecoder
+    - jwtAuthenticationConverter
+  }
+}
+
+package "4 - Decoding + validation" #EEF5FF {
+  interface JwtDecoder {
+    Jwt decode(String token)
+  }
+  class NimbusJwtDecoder {
+    verifies the signature
+    - jwtValidator
+  }
+  interface "OAuth2TokenValidator<Jwt>" as Validator {
+    validate(Jwt)
+  }
+  class DelegatingOAuth2TokenValidator {
+    runs a list of validators
+  }
+  class JwtTimestampValidator {
+    exp / nbf (60 s skew)
+  }
+  class JwtIssuerValidator {
+    iss matches
+  }
+}
+
+package "5 - Claims -> authorities" #FFF5EE {
+  interface "Converter<Jwt, AbstractAuthenticationToken>" as AuthConverter
+  class JwtAuthenticationConverter {
+    - jwtGrantedAuthoritiesConverter
+  }
+  interface "Converter<Jwt, Collection<GrantedAuthority>>" as AuthoritiesConverter
+  class JwtGrantedAuthoritiesConverter <<default>> {
+    reads "scope" -> SCOPE_...
+  }
+  class "YourRoleConverter" as YourConv <<you write it>> #FFE8CC {
+    reads realm_access.roles
+    allow-list -> ROLE_...
+  }
+}
+
+package "6 - Error responses" #FFEEEE {
+  interface AuthenticationEntryPoint {
+    commence(...)  -> 401
+  }
+  class BearerTokenAuthenticationEntryPoint {
+    401 + WWW-Authenticate: Bearer
+  }
+  interface AccessDeniedHandler {
+    handle(...)  -> 403
+  }
+  class BearerTokenAccessDeniedHandler {
+    403 + WWW-Authenticate: Bearer
+  }
+}
+
+package "7 - Where the result is kept" #F7F7F7 {
+  class SecurityContextHolder {
+    static getContext()
+  }
+  interface SecurityContext {
+    getAuthentication()
+  }
+  class SecurityContextImpl
+}
+
+' implements / extends
+Filter <|.. OncePerRequestFilter
+OncePerRequestFilter <|-- BearerTokenAuthenticationFilter
+BearerTokenResolver <|.. DefaultBearerTokenResolver
+Authentication <|.. AbstractAuthenticationToken
+AbstractAuthenticationToken <|-- BearerTokenAuthenticationToken
+AbstractAuthenticationToken <|-- JwtAuthenticationToken
+AuthenticationManager <|.. ProviderManager
+AuthenticationProvider <|.. JwtAuthenticationProvider
+JwtDecoder <|.. NimbusJwtDecoder
+Validator <|.. DelegatingOAuth2TokenValidator
+Validator <|.. JwtTimestampValidator
+Validator <|.. JwtIssuerValidator
+AuthConverter <|.. JwtAuthenticationConverter
+AuthoritiesConverter <|.. JwtGrantedAuthoritiesConverter
+AuthoritiesConverter <|.. YourConv
+AuthenticationEntryPoint <|.. BearerTokenAuthenticationEntryPoint
+AccessDeniedHandler <|.. BearerTokenAccessDeniedHandler
+SecurityContext <|.. SecurityContextImpl
+
+' uses / has
+BearerTokenAuthenticationFilter --> BearerTokenResolver : 1. resolve token
+BearerTokenAuthenticationFilter --> AuthenticationManager : 2. authenticate(BearerTokenAuthenticationToken)
+ProviderManager o-- "1..*" AuthenticationProvider : 3. delegates to
+JwtAuthenticationProvider --> JwtDecoder : 4. decode(token)
+NimbusJwtDecoder --> Validator : 5. validate(jwt)
+DelegatingOAuth2TokenValidator o-- JwtTimestampValidator
+DelegatingOAuth2TokenValidator o-- JwtIssuerValidator
+JwtAuthenticationProvider --> AuthConverter : 6. convert(jwt)
+JwtAuthenticationConverter --> AuthoritiesConverter : 7. authorities
+JwtAuthenticationProvider ..> JwtAuthenticationToken : 8. returns
+BearerTokenAuthenticationFilter --> SecurityContextHolder : 9. store result
+SecurityContextHolder --> SecurityContext
+SecurityContext --> Authentication
+BearerTokenAuthenticationFilter --> AuthenticationEntryPoint : invalid JWT -> 401
+
+note as N1
+  **How to read**
+  | dotted line + empty triangle | class **implements** interface |
+  | solid line + empty triangle | class **extends** class |
+  | plain arrow | **uses / calls** |
+  | diamond | **has a list of** |
+
+  **Rule:** Spring code talks to the **interface**; the implementation is a bean you can swap.
+  That's how your test works: //JwtDecoder// is the interface, and in tests you give
+  your own //NimbusJwtDecoder// bean (test key + validators) instead of the one from the yml.
+
+  **Who creates what**
+  | //ProviderManager// + //JwtAuthenticationProvider// | created by //oauth2ResourceServer(jwt)// in your chain |
+  | //NimbusJwtDecoder// | yml (app) / //JwtTestConfiguration// (tests) |
+  | //DelegatingOAuth2TokenValidator// | //JwtValidators.createDefaultWithIssuer(issuer)// |
+  | //JwtGrantedAuthoritiesConverter// | default; reads //scope//, so it never sees CUSTOMER |
+  | **YourRoleConverter** | **you**, next steps (replaces the default) |
+  | //BearerToken...EntryPoint// / //...AccessDeniedHandler// | default now; **yours** later (problem+json) |
+end note
+
+@enduml

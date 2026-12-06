@@ -35,7 +35,7 @@ Keycloak issues tokens, the API validates them and maps their roles, and both we
 3. The tests run either without a real Keycloak or with a Testcontainers Keycloak. Explain your choice.
 
 ## Edge cases (answer them in [design.md](design.md) before you write code)
-- **Issuer mismatch:** the browser gets tokens from `http://localhost:8080/realms/thoupay`, but a backend in a container
+- **Issuer mismatch:** the browser gets tokens from `http://localhost:8000/realms/thoupay` (host port 8000 → container 8080), but a backend in a container
   reaches Keycloak at `http://keycloak:8080`. The `iss` claim must match. How do you avoid getting a 401 with a valid token?
 - **Clock skew:** the containers' clocks and the host's clock can differ when tokens are validated.
 - **CORS:** the web apps run on a different port from the API.

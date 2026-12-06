@@ -1,0 +1,86 @@
+@startuml test-card-printer
+title Testing the door without the guard: the test card printer (WAL-0.5, AC 3)
+
+skinparam shadowing false
+skinparam defaultFontSize 13
+skinparam noteBackgroundColor #FFFBE6
+skinparam noteBorderColor #C9A227
+skinparam sequenceGroupBorderColor #888888
+
+participant "Test setup\n//(test @Configuration)//" as SETUP
+participant "Card printer\n//(NimbusJwtEncoder)//\nholds the PRIVATE key" as PRINT
+participant "Test method\n//(MockMvc)//" as TEST
+participant "Door's line of checkers\n//(your real SecurityFilterChain)//" as CHAIN
+participant "Card checker\n//(test JwtDecoder)//\nholds the PUBLIC key" as DEC
+participant "Controller\n//(GET /api/v1/me)//" as CTRL
+
+note over SETUP, CTRL
+  **The problem:** tests need cards (JWT tokens): good, expired, from another guard, with no roles.
+  The real guard (Keycloak) isn't running in tests (design AC 3: fast, no Docker, runs in CI).
+  **The idea:** the test makes its **own stamp** and prints its **own cards**.
+  The door is told "trust this test stamp", but keeps **all its real checks** (signature, issuer, expiry).
+
+  **The stamp = an RSA key pair** //(KeyPairGenerator, RSA 2048)//
+  | **private key** | stamps (signs) cards | only the card printer has it |
+  | **public key** | checks the stamp | given to the card checker |
+  Same idea as the real guard: Keycloak keeps the private key, the door downloads the public key.
+end note
+
+== Once, when the test Spring context starts ==
+
+SETUP -> SETUP : make a test stamp\n//KeyPairGenerator.getInstance("RSA"), 2048 bits//
+SETUP -> PRINT : here is the **private key**\n//new NimbusJwtEncoder(...)//
+SETUP -> DEC : here is the **public key**\n//NimbusJwtDecoder.withPublicKey(publicKey).build()//
+SETUP -> DEC : **and add the real checks back**\n//setJwtValidator(JwtValidators.createDefaultWithIssuer(issuer))//
+note right of DEC
+  **The trap** (easy to miss)
+  Your own //JwtDecoder// bean **replaces** the one Spring builds from the yml.
+  Spring's one had the **issuer check** (from //issuer-uri//). Yours starts with **none**.
+  //createDefaultWithIssuer(...)// = issuer check + date check (exp/nbf, 60 s grace).
+  Forget it -> "other realm -> 401" never goes red -> the test lies.
+end note
+note over SETUP, DEC
+  The test //JwtDecoder// is a **@Bean in test code only** (//src/test//).
+  The real app keeps using the one built from //application.yml// (Keycloak's keys).
+end note
+
+== Every test: print a card, show it at the door ==
+
+TEST -> PRINT : print me a card:\n//iss = http:~//localhost:8000/realms/thoupay//\n//sub = "user-1", preferred_username = "customer"//\n//realm_access.roles = ["CUSTOMER"]//\n//exp = now + 5 min//
+PRINT --> TEST : signed card (a JWT string)\n//eyJhbGciOiJSUzI1NiJ9...//
+TEST -> CHAIN : //GET /api/v1/me//\n//Authorization: Bearer <card>//
+CHAIN -> DEC : check this card
+DEC -> DEC : stamp matches my public key?\nissuer = ours?\nnot expired (60 s grace)?
+DEC --> CHAIN : OK (or fail -> 401)
+CHAIN -> CTRL : passed every checker
+CTRL --> TEST : 200 { sub, username, roles }
+
+== The cards we print, and what each one proves (AC 1) ==
+
+note over TEST, CTRL
+  | **card** | **how we print it** | **expected** | **which check it proves** |
+  | no card | no //Authorization// header | **401** | card reader |
+  | good CUSTOMER | normal claims | **200** //roles ["CUSTOMER"]// | the happy path + role mapper |
+  | expired 30 s ago | //exp = now - 30 s// | **200** | 60 s grace works |
+  | expired 2 min ago | //exp = now - 2 min// | **401** | expiry check |
+  | other guard | //iss = .../realms/other// | **401** | issuer check (the trap above!) |
+  | fake stamp | signed with a **second** key pair | **401** | signature check |
+  | no-role user | //roles: ["default-roles-thoupay"]// | **200** //roles []// | allow-list drops housekeeping roles |
+  | no //realm_access// | claim left out | **200** //roles []// + WARN | no NPE, no 500 |
+  **Rule:** each new test must be seen **red once** (break the card, not the assertion).
+end note
+
+note over SETUP, CTRL
+  **Why not MockMvc's //jwt()// helper?**
+  //jwt()// puts a "logged in" user straight into Spring Security and **skips the card checker**.
+  So the expired / other-guard / fake-stamp cards would all pass -> those tests can't exist.
+  Our printer goes **through** the real checker, so they can.
+
+  **What this does NOT prove:** that our real Keycloak is set up right
+  (that was proved by hand: curl PKCE login + the realm import test).
+
+  **One line to remember:** private key prints the cards, public key checks them,
+  and **you** must add the issuer + date checks back to a hand-made decoder.
+end note
+
+@enduml

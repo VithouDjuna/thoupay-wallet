@@ -6,6 +6,8 @@ services:
       POSTGRES_DB: thoupay
       POSTGRES_USER: ${PG_USER}
       POSTGRES_PASSWORD: ${PG_PASSWORD}
+      AUTH_DB_USER: ${AUTH_DB_USER}
+      AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD}
     ports:
       - "127.0.0.1:${PG_PORT:-5432}:5432"
     healthcheck:
@@ -21,7 +23,7 @@ services:
       - core
     volumes:
       - pgdata:/var/lib/postgresql/18/docker
-      - ./db/init/01-create-auth-database.sql:/docker-entrypoint-initdb.d/01-create-auth-database.sql
+      - ./db/init:/docker-entrypoint-initdb.d:ro
   keycloak:
     container_name: thoupay-auth
     image: keycloak/keycloak:26.8.2
@@ -40,18 +42,21 @@ services:
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KC_USER}
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_PASSWORD}
       KC_HEALTH_ENABLED: true
-      KC_DB_USERNAME: ${PG_USER}
-      KC_DB_PASSWORD: ${PG_PASSWORD}
+      KC_DB_USERNAME: ${AUTH_DB_USER}
+      KC_DB_PASSWORD: ${AUTH_DB_PASSWORD}
       KC_DB_URL: jdbc:postgresql://postgres:5432/thoupay_auth
       KC_DB_SCHEMA: public
       KC_DB: postgres
     command:
       - start-dev
+      - --import-realm
     healthcheck:
       test: ['CMD', 'bash', '-c', 'exec 3<>/dev/tcp/localhost/9000 && echo -e "GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n" >&3 && grep -q "200 OK" <&3']
       interval: 10s
       start_period: 60s
       retries: 5
+    volumes:
+      - ./keycloak/import:/opt/keycloak/data/import:ro
   vault:
     container_name: thoupay-secret
     image: hashicorp/vault:2.2.2

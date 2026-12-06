@@ -1,0 +1,105 @@
+@startuml stateless-and-csrf
+title Why the door doesn't remember faces (stateless) and why CSRF protection is off
+
+skinparam shadowing false
+skinparam defaultFontSize 13
+skinparam noteBackgroundColor #FFFBE6
+skinparam noteBorderColor #C9A227
+skinparam sequenceGroupBorderColor #888888
+
+actor "Customer" as C
+participant "Customer's browser\n//(Chrome)//" as BR
+participant "Evil website\n//(evil.com, open in another tab)//" as EVIL
+participant "Door\n//(Spring Boot API)//\nlocalhost:8080" as API
+
+note over C, API
+  **Two ways a door can know who you are**
+  **A. Remember your face** //(session + cookie, Spring's default)//
+     First time you show your card. The door gives you a **wristband** (//cookie JSESSIONID//)
+     and remembers "wristband 42 = customer". After that you only show the wristband.
+  **B. Show your card every time** //(stateless, our choice)//
+     The door remembers nobody. Every request carries the card (//JWT token//),
+     and the door checks the stamp, maker and date each time.
+
+  **The important difference:** the **browser** puts the wristband (cookie) on every request
+  to that door **by itself**, even when another website asks for the request.
+  The card (token) is only added by **our** web app's code, in the //Authorization// header.
+  A browser **never** adds that header by itself.
+end note
+
+== Story 1: wristband (session cookie), the CSRF attack WORKS ==
+
+C -> BR : logs in to ThouPay
+BR -> API : shows the card once
+API --> BR : "here is wristband 42"\n//Set-Cookie: JSESSIONID=42//
+note right of BR
+  The browser keeps the wristband
+  for //localhost:8080//.
+end note
+
+C -> EVIL : opens evil.com in another tab\n("You won a prize! Click here")
+EVIL -> BR : hidden form, sent automatically:\n//POST localhost:8080/api/v1/transfers//\n//to=thief, amount=500//
+BR -> API : sends the request\n**+ wristband 42, added by the browser itself**\n//Cookie: JSESSIONID=42//
+API -> API : wristband 42 = customer.\nOK, send 500 to the thief.
+API --> BR : 200 OK
+note right of API
+  <color:red>**Money gone.**</color> The customer never clicked "send".
+  This is **CSRF** //(Cross-Site Request Forgery)//:
+  another site makes **your** browser send a request **as you**.
+
+  **Doesn't CORS stop it?** No. CORS only hides the **answer** from evil.com.
+  The request already arrived and the money already moved.
+
+  **Spring's CSRF protection** = an extra secret number that only
+  our own pages know. evil.com can't know it -> 403.
+  It is needed **only because** the browser sends the wristband by itself.
+end note
+
+== Story 2: card every time (stateless JWT), the same attack FAILS ==
+
+C -> BR : logs in to ThouPay
+note right of BR
+  Our web app keeps the card (token)
+  **in its own page memory**.
+  evil.com can't read another site's memory.
+  No wristband, no cookie.
+end note
+BR -> API : "who am I?"\n//Authorization: Bearer <card>//\n(added by **our** app's code)
+API -> API : check stamp, maker, date. OK.\n(remember nothing)
+API --> BR : 200 customer
+
+C -> EVIL : opens evil.com in another tab
+EVIL -> BR : the same hidden form:\n//POST localhost:8080/api/v1/transfers//
+BR -> API : sends the request\n**no card** (evil.com doesn't have it,\nthe browser never adds //Authorization// itself)\n**no cookie** (the door never gave one)
+API -> API : no card -> who are you?
+API --> BR : <color:red>**401**</color> nothing happens
+note right of API
+  The attack has nothing to ride on.
+  So Spring's CSRF protection would protect **nothing**:
+  we turn it **off** (//csrf.disable()//).
+  //SessionCreationPolicy.STATELESS// = never hand out wristbands.
+
+  **Warning for later (BFF, D32):** if the card ever moves into a cookie,
+  the browser sends it by itself again -> CSRF protection **must come back on**.
+end note
+
+== Bonus: why stateless also helps with many doors (pods) ==
+
+BR -> API : request 1 lands on door copy A (pod A)
+note right of API
+  **With wristbands:** pod A remembers "42 = customer".
+  The next request lands on pod B: "wristband 42? never heard of it." -> logged out.
+  You'd need sticky sessions or a shared session store (Redis).
+
+  **With cards:** pod A and pod B both check the card by themselves.
+  Any pod can answer any request. Nothing to store, nothing to share.
+end note
+
+note over C, API
+  **One line to remember:**
+  CSRF only works because the browser sends cookies **by itself**.
+  We send the card in a header that only our app adds, so there is nothing to forge:
+  **stateless + CSRF off**. Card moves into a cookie one day -> CSRF back on.
+end note
+
+@enduml

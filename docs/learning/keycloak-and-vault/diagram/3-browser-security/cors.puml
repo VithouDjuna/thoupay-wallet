@@ -1,0 +1,93 @@
+@startuml cors
+title CORS: which websites may read the Spring Boot API's responses (WAL-0.5, design Q3)
+
+skinparam shadowing false
+skinparam defaultFontSize 13
+skinparam noteBackgroundColor #FFFBE6
+skinparam noteBorderColor #C9A227
+skinparam sequenceGroupBorderColor #888888
+
+participant "Frontend\n//(customer web app)//\nlocalhost:5173" as APP
+participant "Browser\n//(Chrome: enforces CORS)//" as BR
+participant "Spring Boot API\nlocalhost:8080" as API
+participant "Evil website\n//(evil.com)//" as EVIL
+actor "Developer with curl\n//(or Postman)//" as CURL
+
+note over APP, CURL
+  **Same-origin policy** //(browser rule)//
+  JavaScript on a page may read responses only from **its own origin**.
+  Origin = scheme + host + **port**. So //localhost:5173// and //localhost:8080// are
+  **two different origins**, even on the same laptop.
+  To read the API's responses, the frontend needs the API to answer: **"I allow localhost:5173"**.
+  That answer = the **CORS headers** //(Cross-Origin Resource Sharing)//.
+
+  **Who enforces it?** The **browser**, not the API. The API only says "allowed or not".
+  curl and Postman are not browsers, so they ignore CORS completely.
+end note
+
+== Story 1: the frontend calls the API (allowed) ==
+
+APP -> BR : fetch GET /api/v1/me\n//Authorization: Bearer <JWT token>//
+note right of BR
+  A request with an //Authorization// header is "not simple".
+  So the browser first sends a **preflight** //(OPTIONS request)//,
+  **without** the JWT token.
+end note
+BR -> API : **preflight**\n//OPTIONS /api/v1/me//\n//Origin: http:~//localhost:5173//\n//Access-Control-Request-Method: GET//\n//Access-Control-Request-Headers: authorization//
+API -> API : //CorsFilter//:\nis localhost:5173 in allowed origins? **yes**
+API --> BR : 200\n//Access-Control-Allow-Origin: http:~//localhost:5173//\n//Access-Control-Allow-Headers: authorization//
+BR -> API : real request\n//GET /api/v1/me//\n//Authorization: Bearer <JWT token>//
+API -> API : //BearerTokenAuthenticationFilter//:\nJWT token valid?
+API --> BR : 200 { sub, username, roles }\n//Access-Control-Allow-Origin: http:~//localhost:5173//
+BR --> APP : response
+note right of API
+  **Trap: the preflight has NO JWT token.**
+  //CorsFilter// runs **before** //BearerTokenAuthenticationFilter//
+  (see //4-spring-security/security-filter-chain.puml//), but only if CORS is
+  configured **inside Spring Security**: //http.cors(...)//.
+  Without it (or configured only in Spring MVC): the preflight reaches the
+  JWT check -> **401** -> the browser shows a CORS error.
+end note
+
+== Story 2: evil.com tries to read the API's response (blocked) ==
+
+EVIL -> BR : fetch GET localhost:8080/api/v1/me
+BR -> API : //Origin: https:~//evil.com//
+API -> API : //CorsFilter//:\nis evil.com in allowed origins? **no**
+API --> BR : 403, **no** //Access-Control-Allow-Origin//
+BR -> BR : no CORS header for evil.com\n-> hide the response from the page
+BR --> EVIL : <color:red>**blocked by CORS policy**</color>
+note right of BR
+  CORS protects the **user**: evil.com can't read
+  their data through their browser.
+  (evil.com also has no JWT token: it lives in our frontend's memory.)
+
+  **Why never //*// (allow every origin)?**
+  Then any website could call the API through the user's browser
+  and read the response. Allowed origins = only our own frontends.
+end note
+
+== Story 3: curl ignores CORS (and that's OK) ==
+
+CURL -> API : GET /api/v1/me\n//(no Origin header)//
+API --> CURL : 401 without JWT token / 200 with a valid JWT token
+note right of CURL
+  curl ignores CORS headers.
+  **CORS protects users' browsers. It does NOT protect the API.**
+  The JWT token check protects the API.
+  "Works in Postman, fails in the browser" = almost always CORS.
+end note
+
+note over APP, CURL
+  **Our CORS config** //(design Q3)//
+  | **allowed origins** | //http:~//localhost:5173//, //http:~//localhost:5174// | from env var //APP_CORS_ALLOWED_ORIGINS//; production = real frontend domains |
+  | **allowed headers** | //Authorization//, //Content-Type//, //Idempotency-Key// | JWT token in //Authorization//; //Idempotency-Key// for money calls (D33) |
+  | **allowed methods** | //GET//, //POST//, //PUT//, //PATCH//, //DELETE// | |
+  | **where** | //http.cors(...)// + //UrlBasedCorsConfigurationSource// for ///**// | so //CorsFilter// answers the preflight before the JWT check |
+  **Never** //*//. A new frontend origin (new port or domain) = add it to the env var, or its calls fail in the browser.
+
+  **Remember:** the browser asks "may this origin read your response?",
+  the API answers with its allowed origins, the browser obeys. curl never asks.
+end note
+
+@enduml

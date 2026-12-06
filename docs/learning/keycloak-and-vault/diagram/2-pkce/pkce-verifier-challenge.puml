@@ -1,0 +1,69 @@
+@startuml pkce-verifier-challenge
+title How code_verifier and code_challenge work\n(the apple and the juice)
+
+skinparam shadowing false
+skinparam defaultFontSize 13
+skinparam noteBackgroundColor #FFFBE6
+skinparam noteBorderColor #C9A227
+skinparam sequenceGroupBorderColor #888888
+
+participant "Your helper\n//(customer web app)//" as APP
+participant "Browser address bar\n//(many eyes can see it)//" as URL
+participant "Guard\n//(Keycloak)//" as KC
+actor "Thief" as T
+
+note over APP, T
+  **apple** = **code_verifier**   (the secret, a long random text)
+  **juice** = **code_challenge**  (made from the apple)
+  **juicer** = **SHA-256**        (apple -> juice is easy, juice -> apple is impossible)
+end note
+
+== Step 1: make the apple and the juice ==
+
+APP -> APP : pick a random apple\n//code_verifier = "abc123..."//
+APP -> APP : put the apple in the juicer\n//code_challenge = SHA-256("abc123...")//\n//= "Xy9k..."//
+note right of APP
+  The helper **hides the apple**.
+  It never goes in the address bar.
+end note
+
+== Step 2: send only the juice (the first trip, everyone can see it) ==
+
+APP -> URL : go to the guard with the juice\n//code_challenge=Xy9k...//\n//code_challenge_method=S256//
+URL -> KC : juice "Xy9k..."
+T -> URL : the thief looks
+note right of T
+  The thief sees the juice.
+  The juice is **useless** to them:
+  they can't make the apple from it.
+end note
+KC -> KC : login OK.\n**keep the juice "Xy9k..." with ticket XYZ**
+KC -> URL : here is ticket XYZ\n//?code=XYZ//
+URL -> APP : ticket XYZ
+T -> URL : the thief steals ticket XYZ too
+
+== Step 3: the thief tries first ==
+
+T -> KC : "here is ticket XYZ, give me the card"
+KC -> KC : where is your apple?\nno apple -> no juice to compare
+KC --> T : **NO card**
+note right of T
+  The thief has the ticket and the juice.
+  But the guard wants the **apple**.
+  The thief does not have it.
+end note
+
+== Step 4: the real helper comes (direct call, not the address bar) ==
+
+APP -> KC : "here is ticket XYZ + my apple"\n//code=XYZ, code_verifier=abc123...//
+KC -> KC : put this apple in the juicer\n//SHA-256("abc123...") = "Xy9k..."//
+KC -> KC : new juice "Xy9k..." == saved juice "Xy9k..." ?\n**YES, same apple, same helper**
+KC --> APP : here is the **visitor card**\n//(access token)//
+
+note over APP, T
+  **One line to remember:**
+  At the start, the helper shows the juice. At the end, the helper shows the apple.
+  The guard makes juice from the apple and checks: same juice? Then it is the same helper.
+end note
+
+@enduml

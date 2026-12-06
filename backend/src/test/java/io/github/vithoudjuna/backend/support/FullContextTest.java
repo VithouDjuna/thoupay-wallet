@@ -1,5 +1,6 @@
 package io.github.vithoudjuna.backend.support;
 
+import io.github.vithoudjuna.backend.config.JwtTestConfiguration;
 import io.github.vithoudjuna.backend.config.PostgresTestConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -14,7 +15,7 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
 @Retention(RUNTIME)
 @Target(TYPE)
 @SpringBootTest
-@Import(PostgresTestConfiguration.class)
+@Import({PostgresTestConfiguration.class, JwtTestConfiguration.class})
 @AutoConfigureMockMvc
 public @interface FullContextTest {
 

@@ -1,0 +1,96 @@
+@startuml preflight
+title CORS preflight, production example: one fetch() = 2 requests (WAL-0.5)
+
+skinparam shadowing false
+skinparam defaultFontSize 13
+skinparam noteBackgroundColor #FFFBE6
+skinparam noteBorderColor #C9A227
+
+actor "Customer" as USER
+participant "Frontend\nhttps://app.thoupay.com" as APP
+participant "Browser\n(Chrome)" as BR
+participant "Scam site\nhttps://free-money.com" as EVIL
+box "Spring Boot API  https://api.thoupay.com" #F5F5F5
+  participant "CorsFilter" as CORS
+  participant "BearerTokenAuthenticationFilter\n(JWT check)" as JWT
+  participant "MeController" as CTRL
+end box
+
+note over APP, CTRL
+  **Local = production, only the addresses differ:**
+  frontend //localhost:5173// = //https://app.thoupay.com//    API //localhost:8080// = //https://api.thoupay.com//
+  Different origins -> the browser applies CORS.
+  Allowed origins on the API (env var //APP_CORS_ALLOWED_ORIGINS//): **only** //https://app.thoupay.com//.
+end note
+
+== Case 1: customer clicks "My profile" on app.thoupay.com (allowed) ==
+
+USER -> APP : click "My profile"
+APP -> BR : fetch("https://api.thoupay.com/api/v1/me",\n  { headers: { Authorization: "Bearer eyJ..." } })
+note right of BR
+  Chrome: other origin + //Authorization// header
+  -> **ask first** (preflight). The frontend code
+  doesn't do this; Chrome does it on its own.
+end note
+
+BR -> CORS : **Request 1: preflight**\n**OPTIONS** /api/v1/me\nOrigin: https://app.thoupay.com\nAccess-Control-Request-Method: GET\nAccess-Control-Request-Headers: authorization\n<color:red>(no JWT token)</color>
+CORS -> CORS : app.thoupay.com in allowed origins? **yes**\nGET allowed? **yes**  authorization header allowed? **yes**
+CORS --> BR : **200**\nAccess-Control-Allow-Origin: https://app.thoupay.com\nAccess-Control-Allow-Headers: authorization
+note right of CORS
+  CorsFilter answers the preflight **itself**.
+  It never reaches the JWT check.
+end note
+
+BR -> CORS : **Request 2: real call**\n**GET** /api/v1/me\nOrigin: https://app.thoupay.com\n**Authorization: Bearer eyJ...**
+CORS -> JWT : origin allowed -> continue
+JWT -> JWT : signature, iss, exp OK
+JWT -> CTRL : authenticated
+CTRL --> BR : **200** { sub, username, roles }\n+ Access-Control-Allow-Origin: https://app.thoupay.com
+BR --> APP : response
+APP --> USER : shows the profile
+
+== Case 2: same customer opens a scam site (blocked) ==
+
+USER -> EVIL : opens https://free-money.com
+EVIL -> BR : fetch("https://api.thoupay.com/api/v1/me", ...)
+BR -> CORS : **Request 1: preflight**\n**OPTIONS** /api/v1/me\n**Origin: https://free-money.com**\nAccess-Control-Request-Method: GET\nAccess-Control-Request-Headers: authorization
+CORS -> CORS : free-money.com in allowed origins? **no**
+CORS --> BR : **403**, no Access-Control-Allow-Origin
+BR --> EVIL : <color:red>blocked by CORS policy</color>
+note right of BR
+  Chrome **never sends request 2**.
+  The scam site can't use the customer's browser
+  to call our API. (It also has no JWT token:
+  the token lives in app.thoupay.com's memory.)
+end note
+
+note over APP, CTRL
+  **What you saw in Chrome before the CORS config:** no CorsFilter -> the preflight (no JWT token)
+  reached the JWT check -> **401** -> "blocked by CORS policy", request 2 never sent.
+
+  **What the tests copy (request 1 only, like Chrome):**
+  | //testCorsOrigin// | OPTIONS + Origin //http://localhost:5173// + Access-Control-Request-*, **no JWT token** -> 200 + Allow-Origin |
+  | //testUnknownOrigin// | same, Origin //https://free-money.com// -> 403, no Allow-Origin |
+  A JWT token in the preflight test = a request Chrome never sends; it would hide the 401 trap.
+
+  **curl / Postman** never send a preflight and ignore CORS: CORS protects the customer's browser, the JWT check protects the API.
+end note
+
+note over APP, CTRL #E8F4FF
+  **REMEMBER (in my own words, 2026-12-06)**
+  One fetch() from Chrome = **2 requests** to Spring Boot:
+  **1. Preflight** (OPTIONS, **no JWT token**) -> //CorsFilter// answers yes/no **by itself** and stops the chain.
+  **2. Real request** (GET + JWT token) -> only if 1 said yes -> //CorsFilter// adds its header -> JWT check -> controller.
+
+  **Why the preflight test gets 200 without a token** (proved by experiment):
+  | //http.cors(...)// **on** | OPTIONS, no token | **200** | CorsFilter answers, JWT check never runs |
+  | //http.cors(...)// **off** | OPTIONS, no token | **401** | no CorsFilter -> request reaches the JWT check |
+
+  **Postman with the same headers:** OPTIONS -> 200 with **empty body** (only "origin allowed" headers, no data);
+  GET without token -> **401**. A preflight 200 never contains data.
+
+  **CORS does NOT stop XSS:** injected JavaScript runs **inside** app.thoupay.com, so its Origin is allowed.
+  CORS stops **other websites**, not bad code on our own site (defences: CSP, React escaping, BFF D32, step-up auth).
+end note
+
+@enduml

@@ -1,0 +1,95 @@
+@startuml how-spring-security-works
+title How Spring Security handles one request (WAL-0.5)
+
+skinparam shadowing false
+skinparam defaultFontSize 13
+skinparam noteBackgroundColor #FFFBE6
+skinparam noteBorderColor #C9A227
+skinparam sequenceGroupBorderColor #888888
+
+participant "Tomcat" as TOM
+participant "FilterChainProxy" as FCP
+participant "BearerTokenAuthenticationFilter" as READ
+participant "AuthenticationManager\n-> JwtAuthenticationProvider\n-> **JwtDecoder**" as AM
+participant "SecurityContextHolder" as SCH
+participant "ExceptionTranslationFilter" as CATCH
+participant "AuthorizationFilter" as RULES
+participant "DispatcherServlet\n(Spring MVC)" as MVC
+
+note over TOM, MVC
+  **Overview**
+  Tomcat calls //FilterChainProxy//. It runs the filters of your //SecurityFilterChain// bean, in order.
+  The filters that matter here:
+  | //BearerTokenAuthenticationFilter// | reads the JWT token from //Authorization: Bearer ...// and validates it |
+  | //ExceptionTranslationFilter// | catches security exceptions and turns them into 401 or 403 |
+  | //AuthorizationFilter// | applies the //authorizeHttpRequests(...)// rules |
+  //ExceptionTranslationFilter// runs **before** //AuthorizationFilter//, so it can catch what it throws.
+end note
+
+== Case 1: no JWT token -> 401 ==
+
+TOM -> FCP : GET /does-not-exist\n(no Authorization header)
+FCP -> READ : start the filter chain
+READ -> READ : look for //Authorization: Bearer ...//\n-> not found
+note right of READ
+  No token is **not** an error here.
+  The request continues as **anonymous**.
+end note
+READ -> CATCH : next filter (anonymous)
+CATCH -> RULES : next filter
+RULES -> RULES : path is not permitAll\n-> rule //authenticated()//\n-> anonymous -> **denied**
+RULES --> CATCH : throws //AccessDeniedException//
+CATCH -> CATCH : is the user anonymous? -> **yes**
+CATCH --> TOM : //AuthenticationEntryPoint//\n(//BearerTokenAuthenticationEntryPoint//)\n-> <color:red>**401**</color> + //WWW-Authenticate: Bearer//
+note right of CATCH
+  | **user** | **ExceptionTranslationFilter calls** | **status** |
+  | anonymous (no token) | //AuthenticationEntryPoint// | **401** |
+  | authenticated, missing role | //AccessDeniedHandler// | **403** |
+
+  **Why you got 403 before:** without //oauth2ResourceServer(...)// there was no
+  bearer entry point, so Spring used the default //Http403ForbiddenEntryPoint//.
+  **Later step:** our own entry point + handler -> problem+json body.
+end note
+note over MVC
+  Not reached.
+end note
+
+== Case 2: valid JWT token -> 404 ==
+
+TOM -> FCP : GET /does-not-exist\n//Authorization: Bearer eyJ...//
+FCP -> READ : start the filter chain
+READ -> READ : token found
+READ -> AM : authenticate(token)
+AM -> AM : **JwtDecoder.decode(token)**\n1. verify signature (public key)\n2. validators: //iss// matches? //exp// valid (60 s skew)?
+note right of AM
+  **Any check fails -> 401 here**
+  (//BearerTokenAuthenticationFilter// calls the entry point itself).
+  In tests: your test //JwtDecoder// bean (test key + validators).
+  In the app: the //JwtDecoder// built from //application.yml//.
+end note
+AM -> AM : claims -> //JwtAuthenticationToken//\n(authorities: the role converter goes here, later step)
+AM --> READ : //Authentication//
+READ -> SCH : store the //Authentication//
+note right of SCH
+  Holds the current user for this request.
+  //GET /api/v1/me// reads //sub//,
+  //preferred_username// and roles from it.
+end note
+READ -> CATCH : next filter (authenticated)
+CATCH -> RULES : next filter
+RULES -> SCH : get //Authentication//
+SCH --> RULES : authenticated
+RULES -> RULES : rule //authenticated()// -> **allowed**
+RULES -> MVC : continue
+MVC -> MVC : find a controller for /does-not-exist\n-> none
+MVC --> TOM : <color:green>**404**</color> problem+json
+
+note over TOM, MVC
+  **Summary**
+  //BearerTokenAuthenticationFilter//: missing token -> continue as anonymous; invalid token -> 401.
+  //AuthorizationFilter//: decides allowed or denied.
+  //ExceptionTranslationFilter//: denied + anonymous -> 401, denied + authenticated -> 403.
+  //SecurityContextHolder//: holds the authenticated user for the rest of the request.
+end note
+
+@enduml
