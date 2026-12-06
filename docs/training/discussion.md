@@ -10,7 +10,11 @@
   4 API issues (`*/*` content type, optional fields, 401/403 undocumented, `MeRecord` name). Post-logout redirect `+` on both web clients.
   Developer clicked through both apps: login + logout work.
 - Open: developer's `customer` password ≠ `customer-local` (ask); their uncommitted `KeycloakJwtAuthenticationConverter.java` edit sits on this branch.
-- **Next (start here):** developer pushes `feature/WAL-0.5-frontend`, opens the PR, reviews Claude's code; merge closes WAL-0.5.
+- PR #19 open (`4cdb22f`, developer squashed Claude's commits into one, content identical), body pasted, CI green.
+  First push went to `main` (Claude's branch tracked `origin/main`) → blocked by branch protection; upstream unset, memory saved.
+  Developer **postponed reviewing PR #19** ("when I'm available I'll check it and ask"). Don't merge unreviewed; when they come back,
+  suggested review points: sessionStorage vs D32, admin role check = UI hint, `get-token.sh` secrets/cookie cleanup, agree/push back on 4 API issues.
+- **Next (start here):** ask if they want to review PR #19 now; merge closes WAL-0.5.
   Then WAL-0.6 logging (ELK). API issues from `frontend.md` go into the next backend PR touching `identity`.
 
 ## 2026-12-06 evening: WAL-0.5 fixes for code review round 1, pushed
@@ -102,8 +106,9 @@
   2. expired + no-token tests → URL `/api/v1/me` 3. token signed with a different RSA key, right issuer → 401 4. own `AuthenticationEntryPoint`
   → 401 `problem+json`, assert content type. Then AC 2 (OPS_ADMIN-only endpoint, CUSTOMER → 403 problem+json), AC 3 (one PR line why no real Keycloak).
   Hold nits: unused imports (converter, MeController), `jakarta.annotation.Nonnull` vs jspecify, `MeRecord` → `MeResponse`, `KeycloakParameters` renamed `JwtParameters`?
-  Developer got frustrated when Claude dropped tech labels ("why you always mix everything") → always "door (Spring Boot API)", one thing per message.
-  `login-pkce.puml` = the one growing story diagram; add each new concept there, always label "guard (Keycloak)", "door (Spring Boot API)".
+  Developer got frustrated when Claude dropped tech labels ("why you always mix everything") → one thing per message.
+  `login-pkce.puml` = the one growing story diagram; add each new concept there. **Superseded 2026-12-06:** no metaphors at all
+  (no guard/door/card/apple), plain tech names only; all diagrams rewritten (`e0cdb46`).
   Developer asked "what if we miss a secret?" → follow-up (tech lead call): add **gitleaks** secret scanning to CI (+ optional pre-commit hook)
   after WAL-0.5; a leaked secret is rotated, not just deleted from git.
   Hold for AC 1: `no-role` still has `default-roles-thoupay` (offline_access, uma_authorization) in the token → mapping must keep only business roles.

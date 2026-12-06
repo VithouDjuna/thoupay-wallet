@@ -1,0 +1,86 @@
+@startuml test-token-signing
+title Testing the Spring Boot API without Keycloak: the test signs its own JWT tokens (WAL-0.5, AC 3)
+
+skinparam shadowing false
+skinparam defaultFontSize 13
+skinparam noteBackgroundColor #FFFBE6
+skinparam noteBorderColor #C9A227
+skinparam sequenceGroupBorderColor #888888
+
+participant "Test setup\n//(JwtTestConfiguration,\ntest @Configuration)//" as SETUP
+participant "JwtEncoder\n//(NimbusJwtEncoder)//\nholds the PRIVATE key" as PRINT
+participant "Test method\n//(MockMvc)//" as TEST
+participant "Spring Security filters\n//(the real SecurityFilterChain)//" as CHAIN
+participant "JwtDecoder\n//(test bean)//\nholds the PUBLIC key" as DEC
+participant "Controller\n//(GET /api/v1/me)//" as CTRL
+
+note over SETUP, CTRL
+  **The problem:** tests need JWT tokens of many kinds: valid, expired, wrong issuer, no roles.
+  Keycloak isn't running in tests (design AC 3: fast, no Docker, runs in CI).
+  **The solution:** the test creates its **own RSA key pair** and signs its **own tokens**.
+  The API is configured to trust the test's public key, but keeps **all its real checks** (signature, issuer, expiry).
+
+  **RSA key pair** //(KeyPairGenerator, RSA 2048)//
+  | **private key** | creates the signature on a token | only the //JwtEncoder// has it |
+  | **public key** | verifies the signature | given to the //JwtDecoder// |
+  This is exactly how production works: Keycloak keeps the private key, the API downloads the public key.
+end note
+
+== Once, when the test Spring context starts ==
+
+SETUP -> SETUP : create an RSA key pair\n//KeyPairGenerator.getInstance("RSA"), 2048 bits//
+SETUP -> PRINT : give it the **private key**\n//new NimbusJwtEncoder(...)//
+SETUP -> DEC : give it the **public key**\n//NimbusJwtDecoder.withPublicKey(publicKey).build()//
+SETUP -> DEC : **add the real validators back**\n//setJwtValidator(JwtValidators.createDefaultWithIssuer(issuer))//
+note right of DEC
+  **Easy to miss**
+  Your own //JwtDecoder// bean **replaces** the one Spring builds from application.yml.
+  Spring's version includes the **issuer check** (from //issuer-uri//). A hand-built one has **none**.
+  //createDefaultWithIssuer(...)// = issuer check + timestamp check (exp/nbf, 60 s grace).
+  Forget it -> the "wrong issuer -> 401" test can never fail -> the test gives false confidence.
+end note
+note over SETUP, DEC
+  The test //JwtDecoder// is a **@Bean in test code only** (//src/test//).
+  The real application keeps the one built from //application.yml// (Keycloak's public keys).
+end note
+
+== Every test: create a token, send it to the API ==
+
+TEST -> PRINT : encode a token with these claims:\n//iss = http:~//localhost:8000/realms/thoupay//\n//sub = "user-1", preferred_username = "customer"//\n//realm_access.roles = ["CUSTOMER"]//\n//exp = now + 5 min//
+PRINT --> TEST : signed JWT token (a string)\n//eyJhbGciOiJSUzI1NiJ9...//
+TEST -> CHAIN : //GET /api/v1/me//\n//Authorization: Bearer <token>//
+CHAIN -> DEC : decode and verify
+DEC -> DEC : signature valid for my public key?\nissuer = ours?\nnot expired (60 s grace)?
+DEC --> CHAIN : OK (or invalid -> 401)
+CHAIN -> CTRL : all filters passed
+CTRL --> TEST : 200 { sub, username, roles }
+
+== The tokens we create, and what each one proves (AC 1) ==
+
+note over TEST, CTRL
+  | **token** | **how we create it** | **expected** | **which check it proves** |
+  | none | no //Authorization// header | **401** | missing token |
+  | valid CUSTOMER | normal claims | **200** //roles ["CUSTOMER"]// | the normal case + role mapping |
+  | expired 30 s ago | //exp = now - 30 s// | **200** | the 60 s grace works |
+  | expired 2 min ago | //exp = now - 2 min// | **401** | expiry check |
+  | wrong issuer | //iss = .../realms/other// | **401** | issuer check (the "easy to miss" part above) |
+  | foreign signature | signed with a **second** RSA key pair | **401** | signature check |
+  | no business role | //roles: ["default-roles-thoupay"]// | **200** //roles []// | the allow-list drops Keycloak's internal roles |
+  | no //realm_access// | claim left out | **200** //roles []// + WARN | no NullPointerException, no 500 |
+  **Rule:** each new test must be seen **red once** (break the token, not the assertion).
+end note
+
+note over SETUP, CTRL
+  **Why not MockMvc's //jwt()// helper?**
+  //jwt()// puts an authenticated user directly into Spring Security and **skips the JwtDecoder**.
+  So expired, wrong-issuer and foreign-signature tokens would all pass -> those tests can't be written.
+  Our own signed tokens go **through** the real JwtDecoder, so they can.
+
+  **What this does NOT prove:** that the real Keycloak is configured correctly
+  (proved by hand instead: PKCE login with curl + the realm import test).
+
+  **One line to remember:** the private key signs test tokens, the public key verifies them,
+  and **you** must add the issuer + timestamp validators back to a hand-built //JwtDecoder//.
+end note
+
+@enduml

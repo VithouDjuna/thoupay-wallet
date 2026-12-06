@@ -7,321 +7,360 @@ skinparam noteBackgroundColor #FFFBE6
 skinparam noteBorderColor #C9A227
 skinparam sequenceGroupBorderColor #888888
 
-actor "Customer\n//(you, the visitor)//" as B
-participant "Customer web app\n//(your helper)//\nlocalhost:5173" as APP
-participant "Keycloak\n//(the guard desk)//\nlocalhost:8000" as KC
-participant "Spring Boot API\n//(the office door)//\nlocalhost:8080" as API
-actor "Thief" as T
+actor "User\n//(a person in a browser)//" as B
+participant "Customer web app\n//(React, runs in the browser)//\nlocalhost:5173" as APP
+participant "Keycloak\n//(login server)//\nlocalhost:8000" as KC
+participant "Spring Boot API\n//(our backend)//\nlocalhost:8080" as API
+actor "Attacker" as T
 
 note over B, T
-  **The story: you visit an office**
+  **What this diagram shows**
+  A user wants data from our **Spring Boot API** (for example //GET /api/v1/me//).
+  The API only answers requests that carry an **access token**: a small signed text (a **JWT token**)
+  that says who the user is, which roles they have, and until when it is valid.
+  Only **Keycloak** creates access tokens, and only after the user typed the password **on Keycloak's own page**.
+  The web app and the API **never see the password**.
 
-  You want to go into an office. That is our **API**. You can't just walk in.
-  Your helper (our **web app**) sends you to the guard desk (**Keycloak**).
-  You show your ID to the guard. The guard gives you a **visitor card** (the **token**).
-  Now you only show the card at the door.
-  Only the guard sees your ID (your password). Your helper and the door never see it.
-
-  **How to read:** start at the top and go down. Full line = a question. Dotted line = the answer.
-  Small //italic// text = the real tech name.
+  **How to read:** start at the top and go down. Full arrow = a request. Dotted arrow = the response.
+  //Italic// text = the exact technical name, URL or setting.
 end note
 
-== Part 0: setting up the guard desk (done once, saved in git) ==
+== Part 0: Keycloak setup (done once, saved in git) ==
 
 note over KC
-  **Realm** = one office building with its own guard desk:
-  its own people, its own roles, its own stamp. Ours is **thoupay**.
+  **Realm** = one separate area inside Keycloak with its own users, roles, clients and signing keys.
+  Ours is **thoupay**.
 
   **Roles:** CUSTOMER, MERCHANT, OPS_ADMIN, FINANCE_ADMIN, AUDITOR
 
-  **Clients** = who may ask the guard for cards:
-  | **client** | **who** | **settings** |
-  | thoupay-customer-web | customer app | public, PKCE S256, back to :5173 |
-  | thoupay-admin-web | admin app | public, PKCE S256, back to :5174 |
-  | thoupay-api | the door | confidential, NO login flow at all |
+  **Clients** = the applications that may ask Keycloak for tokens:
+  | **client** | **what it is** | **settings** |
+  | thoupay-customer-web | customer web app | public, PKCE S256, redirect to :5173 |
+  | thoupay-admin-web | admin web app | public, PKCE S256, redirect to :5174 |
+  | thoupay-api | the Spring Boot API | confidential, NO login flow at all |
 
   **Test users:** customer, merchant, ops-admin, finance-admin, auditor, no-role
   //(password = <username>-local, LOCAL ONLY, see the runbook)//
 end note
 
 note over APP, KC
-  **The 3 switches on a web app client, and why**
-  - **Client authentication OFF** (public): the helper has no password for the guard.
-    It lives in the browser, and anyone can read its code (F12), so it can't hide one.
-  - **Standard flow ON**: you walk to the guard yourself and type the password there.
-  - **Direct access grants OFF**: the helper may NOT take your password to the guard.
-    If it could, the app would see your password.
+  **The 3 settings on a web app client, and why**
+  - **Client authentication OFF** (= public client): the web app has no client secret.
+    It runs in the browser, where anyone can read its code (F12), so it can't hide a secret.
+  - **Standard flow ON** (= Authorization Code flow): the user types the password on Keycloak's page.
+  - **Direct access grants OFF** (= no password grant): the web app may NOT send the user's
+    password to Keycloak itself. If it could, the web app would see the password.
 end note
 
 note over KC, API
   **Saved in git, without secrets**
   The setup lives in //infra/compose/keycloak/import/thoupay-realm.json//.
   A fresh Keycloak builds the whole realm from it (//--import-realm//).
-  //export-realm.sh// removes the **guard's stamp** (signing keys) and client secrets,
-  so every new Keycloak makes its own. Real secrets never go in git.
+  //export-realm.sh// removes Keycloak's **signing keys** and the client secrets,
+  so every new Keycloak creates its own. Real secrets never go in git.
   Test users with throwaway passwords are OK: local only.
   //Production later: a pipeline applies the realm (BFF decision D32).//
 end note
 
-== Part A: your helper makes a secret word ==
+== Part A: the web app prepares PKCE ==
 
-B -> APP : 1. "I want to log in"
+B -> APP : 1. clicks "Log in"
 activate APP
-APP -> APP : 2. pick a secret apple: "abc123..."\nmake juice from it (SHA-256)\nsave the apple in sessionStorage
+APP -> APP : 2. create a random secret string (code_verifier): "abc123..."\nhash it with SHA-256 (code_challenge)\nsave the code_verifier in sessionStorage
 note right of APP
-  **apple** = //code_verifier// (the secret, kept by the helper)
-  **juice** = //code_challenge// = SHA-256(apple)
-  **Hashing, not encryption:** apple -> juice is easy,
-  juice -> apple is impossible. Nobody has a key to undo it.
+  **PKCE** (Proof Key for Code Exchange) = proof that the app which **finishes**
+  the login is the same app that **started** it.
+  **code_verifier** = random secret string. The web app keeps it until step 10.
+  **code_challenge** = SHA-256(code_verifier). Sent to Keycloak now, in step 3.
+  **Hashing, not encryption:** from verifier to challenge is easy,
+  from challenge back to verifier is impossible. There is no key to reverse it.
 
-  Why sessionStorage? The page is about to leave for Keycloak,
-  and that wipes JS memory. sessionStorage survives.
+  **Why sessionStorage?** In step 3 the page leaves for Keycloak's page,
+  and leaving the page clears all JavaScript variables. sessionStorage survives that.
 
-  **Can a thief read the apple from sessionStorage?**
-  Only with a bad script running inside OUR page (//XSS//).
+  **Can an attacker read the code_verifier from sessionStorage?**
+  Only with their own script running inside OUR page (//XSS//, cross-site scripting).
   Other websites can't read it, and it lives only a few seconds.
-  But a bad script could also steal the card itself, which is worse.
-  So the real defense is: no bad scripts (//CSP//, never trust user input in the page),
-  delete the apple right after use, and in production keep the card on the server (//BFF, D32//).
+  But such a script could also read the access token itself, which is worse.
+  So the real defense is: no injected scripts (//CSP//, never put user input into the page as HTML),
+  delete the code_verifier right after use, and in production keep tokens on the server (//BFF, D32//).
 end note
 deactivate APP
 
-== Part B: you go to the guard and come back (the address bar: others can see it) ==
+== Part B: the browser goes to Keycloak and comes back (all of this is visible in the address bar) ==
 
-B -> KC : 3. you go to the guard with a note:\n"I come from thoupay-customer-web.\nSend me back to localhost:5173.\nHere is the juice."
-KC -> KC : 4. is localhost:5173 on my list?
+B -> KC : 3. browser opens Keycloak's login page:\n//GET /auth?client_id=thoupay-customer-web//\n//&redirect_uri=http:~//localhost:5173/&code_challenge=...&code_challenge_method=S256//
+KC -> KC : 4. is http:~//localhost:5173/ in this client's\n"Valid redirect URIs"?
 note right of KC
-  **Not on the list?** The guard says no.
+  **Not in the list?** Keycloak refuses.
   //Error: Invalid parameter: redirect_uri//
-  (A bad site can't say "send them to me".)
+  (So an attacker's website can't say "send the user to me".)
   //Setting: "Valid redirect URIs"//
 
-  **No juice?** The guard says no too.
+  **No code_challenge?** Keycloak refuses too.
   //Error: Missing parameter: code_challenge_method//
   //Setting: "PKCE Method = S256"//
 end note
-KC --> B : 5. "Show me your ID, please"
-B -> KC : 6. you show your ID (username + password)
-KC -> KC : 7. ID is OK.\nkeep the juice next to ticket XYZ
+KC --> B : 5. Keycloak's login page
+B -> KC : 6. user types username + password (on Keycloak's page)
+KC -> KC : 7. password correct.\nstore the code_challenge together with code XYZ
 note right of KC
-  Keycloak 26 also wants email + first + last name.
-  Missing? It stops at "Verify profile".
+  Keycloak 26 also requires email + first name + last name.
+  Missing? Login stops at "Verify profile".
   (Our test users have them.)
 end note
-KC --> B : 8. here is a **ticket** (code=XYZ), go back to your helper
+KC --> B : 8. redirect to //http:~//localhost:5173/?code=XYZ//
 note right of B
-  The ticket is NOT the card. It works once, for a few seconds.
-  //the one-time "authorization code"//
+  The **authorization code** (XYZ) is NOT the access token.
+  It works only once and only for a few seconds.
 end note
-B -> APP : 9. you give the ticket to your helper
-T -> T : may steal ticket XYZ and the juice\n(browser history, a bad extension, logs)
+B -> APP : 9. the web app loads again and reads code XYZ from the URL
+T -> T : may steal code XYZ and the code_challenge\n(browser history, a malicious browser extension, logs)
 
-== Part C: your helper trades the ticket for a card (direct call, not the address bar) ==
+== Part C: the web app exchanges the code for tokens (a direct HTTP call, not via the address bar) ==
 
 activate APP
-APP -> KC : 10. "here is ticket XYZ + my apple abc123..."
+APP -> KC : 10. //POST /token// with code XYZ + code_verifier "abc123..."
 activate KC
-KC -> KC : 11. do I know this caller? (localhost:5173)
+KC -> KC : 11. is the caller's origin (http:~//localhost:5173)\nin this client's "Web origins"?
 note right of KC
-  **Unknown?** The browser blocks the answer.
+  **Not in the list?** The browser blocks the response.
   //CORS error. Setting: "Web origins"//
 end note
-KC -> KC : 12. make juice from the apple.\nsame as the juice from step 7? **YES**
-KC --> APP : 13. here is the **visitor card** (token)
+KC -> KC : 12. SHA-256(code_verifier) equals the\ncode_challenge stored in step 7? **YES**
+KC --> APP : 13. **access token** (+ refresh token + ID token)
 deactivate KC
 note right of APP
-  //The card is a JWT (JSON Web Token), signed with the guard's stamp.//
-  Inside (real example from our Keycloak):
-  //"iss": "http://localhost:8000/realms/thoupay"//    <- who made the card
+  The access token is a **JWT token**, signed with Keycloak's private key.
+  Its content (real example from our Keycloak):
+  //"iss": "http:~//localhost:8000/realms/thoupay"//    <- issuer: which Keycloak realm created it
   //"preferred_username": "customer"//
   //"realm_access": { "roles": ["CUSTOMER", ...] }//
 end note
 
-T -> KC : ticket XYZ + a made-up apple "hello"
-KC -> KC : juice of "hello" is not the saved juice
-KC --> T : <color:red>**NO card**</color> (no apple, no card)
+T -> KC : code XYZ + a made-up code_verifier "hello"
+KC -> KC : SHA-256("hello") does not equal the stored code_challenge
+KC --> T : <color:red>**NO tokens**</color> (wrong code_verifier = no tokens)
 
-== Part D: the door checks the card (your part of the ticket) ==
+newpage ThouPay login, page 2: the Spring Boot API checks the access token
+
+== Part D: the Spring Boot API checks the access token (your part of the ticket) ==
 
 note over APP, API
-  **The CORS trap** //(design Q3, decided 2026-12-05)//
-  The web app's page comes from //localhost:5173//. The Spring Boot API lives on //localhost:8080//.
-  Different port = **different website** for the browser.
-  The **browser** (not the API) protects users: a page from site A may NOT read answers from site B,
-  unless site B says "I allow A". //That "I allow" answer = CORS headers.//
-  No CORS setup on the API -> the request may even reach the API, but the browser hides the answer:
-  //"blocked by CORS policy"// in the console. curl and Postman don't care (they aren't browsers).
-  Same idea as "Web origins" on the guard (Keycloak) in step 11, now for the door.
+  **The CORS problem** //(design Q3, decided 2026-12-05)//
+  The web app is loaded from //localhost:5173//. The Spring Boot API runs on //localhost:8080//.
+  A different port = a **different origin** for the browser.
+  The **browser** (not the API) protects users: a page from origin A may NOT read responses from origin B,
+  unless origin B allows A. //That permission = CORS response headers.//
+  No CORS setup on the API -> the request may even reach the API, but the browser hides the response:
+  //"blocked by CORS policy"// in the console. curl and Postman ignore CORS (they aren't browsers).
+  Same idea as "Web origins" on Keycloak in step 11, now for our API.
 
-  **Solution:** the door (Spring Boot API) allows **only our two apps**:
-  //http://localhost:5173// and //http://localhost:5174// (from an env var; production = real domains).
-  It also allows the //Authorization// header (the card travels there).
-  **Never** //*//: then any website (//evil.com//) could use a logged-in customer's browser
-  to call our API and read the answer.
+  **Solution:** the Spring Boot API allows **only our two web apps**:
+  //http:~//localhost:5173// and //http:~//localhost:5174// (from an env var; production = real domains).
+  It also allows the //Authorization// header (the access token is sent there).
+  **Never** //*//: then any website (//evil.com//) could use a logged-in user's browser
+  to call our API and read the response.
   **Remember:** CORS protects **users' browsers**, not the API. curl ignores it.
-  What protects the API is the card (JWT token) check.
+  What protects the API is the JWT token check.
   Full picture (preflight, evil.com, curl): //3-browser-security/cors.puml//
 end note
 
-API -> KC : 0. (once, at the first card) "send me a sample of your stamp"\n//GET <realm>/protocol/openid-connect/certs//
-KC --> API : the guard's **public keys**\n//(JWK Set = the list of the guard's public keys)//
+API -> KC : 0. (once, before the first token check) download the public keys\n//GET <realm>/protocol/openid-connect/certs//
+KC --> API : Keycloak's **public keys**\n//(JWK Set = JSON Web Key Set, the list of public keys)//
 note right of API
-  **How can the door check a stamp without calling the guard every time?**
-  The guard stamps cards with a **private key** (secret, stays in Keycloak).
-  Anyone can check the stamp with the matching **public key** (not secret).
-  The door downloads the public keys **once**, keeps them,
-  and checks every card by itself. Fast, and works even if the guard is busy.
+  **How can the API check a token without calling Keycloak every time?**
+  Keycloak signs tokens with a **private key** (secret, never leaves Keycloak).
+  Anyone can verify that signature with the matching **public key** (not secret).
+  The API downloads the public keys **once**, caches them,
+  and verifies every token by itself. Fast, and it still works while Keycloak is busy.
 
-  **The door's 2 settings in Spring Boot** //(application.yml)//
+  **The 2 settings in Spring Boot** //(application.yml)//
   //spring.security.oauth2.resourceserver.jwt://
   | //jwk-set-uri// | job 1: WHERE to download the public keys |
-  | //issuer-uri// | job 2: the guard's name that MUST be on the card (iss) |
+  | //issuer-uri// | job 2: the exact //iss// value every token MUST contain |
   Only //issuer-uri// set? Spring uses that one address for **both** jobs.
 end note
 
-APP -> API : 14. "Who am I?" + show the card\n//GET /api/v1/me, Authorization: Bearer <token>//
+APP -> API : 14. //GET /api/v1/me//\n//Authorization: Bearer <access token>//
 activate API
-API -> API : 15. the door checks the card:\n- real stamp from our guard? //(signature)//\n- made by OUR guard? //(issuer = iss)//\n- still good? //(expiry)//
+API -> API : 15. check the access token:\n- signature valid? (signed by our Keycloak's private key)\n- issuer (iss) = our realm?\n- not expired (exp)?
 note right of API
-  **One check fails?** The door stays closed. //401 Unauthorized//
-  The door never asks for your ID. It only trusts the guard's stamp.
+  **One check fails?** The API answers //401 Unauthorized//.
+  The API never asks for the password. It only trusts Keycloak's signature.
 
   **Two different questions: 401 vs 403**
-  | **1. Who are you?** | //authentication// | card fake, wrong maker, expired | **401** |
-  | **2. What may you do?** | //authorization// | real card, but missing the role | **403** |
-  Story: a real card gets you into the **lobby**.
-  Each **room** (a protected endpoint) needs a role. No role = room stays locked (403).
-  //GET /api/v1/me// is the lobby: any logged-in person may ask "who am I?"
+  | **1. Who are you?** | //authentication// | token forged, wrong issuer, expired | **401** |
+  | **2. What may you do?** | //authorization// | token valid, but the role is missing | **403** |
+  A valid token is enough for endpoints that only need a logged-in user,
+  like //GET /api/v1/me// ("who am I?").
+  Other endpoints also need a role (for example //OPS_ADMIN// for ///api/v1/admin/~*~*//). Role missing = 403.
 
-  **What the door says when it refuses** //(problem+json)//
-  The security filter (Spring Security) stands at the **front door**, before the receptionist
-  (Spring MVC error handling). So 401/403 need their own handlers:
+  **What the API says when it refuses** //(problem+json)//
+  Spring Security's filters run **before** Spring MVC, so Spring MVC's error handling
+  (//@ControllerAdvice//) never sees these errors. 401/403 need their own handlers:
   //AuthenticationEntryPoint// (401) and //AccessDeniedHandler// (403).
   To the caller: a **short, general** message, e.g. //"detail": "Authentication required"//.
-  Never the exact reason ("signature invalid", "wrong iss"): that teaches an attacker what to fix.
-  The exact reason goes to the **server log**. //(Later, WAL-0.6: a traceId in both the answer and the log, to match them.)//
+  Never the exact reason ("signature invalid", "wrong iss"): that tells an attacker what to fix.
+  The exact reason goes to the **server log**. //(Later, WAL-0.6: a traceId in both the response and the log, to match them.)//
 end note
 
 note over KC, API
-  **The issuer trap** //(design Q1, decided 2026-12-05)//
-  The card says who made it: //iss = http://localhost:8000/realms/thoupay//
-  (the address the **browser** used to reach the guard).
+  **The issuer problem** //(design Q1, decided 2026-12-05)//
+  The token says which Keycloak created it: //iss = http:~//localhost:8000/realms/thoupay//
+  (the address the **browser** used to reach Keycloak).
 
-  **App on your laptop (today):** it reaches the guard at //localhost:8000// too. Names match. OK.
-  **App in a container (later):** inside a container, "localhost" is the container itself.
-  So the app reaches the guard at //http://keycloak:8080//, the service name.
-  Same guard, **two different names**. If the door expects the wrong one: 401 with a valid card.
+  **API on your laptop (today):** it reaches Keycloak at //localhost:8000// too. Same value. OK.
+  **API in a container (later):** inside a container, "localhost" means the container itself.
+  So the API reaches Keycloak at //http:~//keycloak:8080//, the Docker service name.
+  Same Keycloak, **two different addresses**. If the API expects the wrong one: 401 with a valid token.
 
   **Solution: one setting per job, from env vars**
-  | //jwk-set-uri// | where the door CAN GO for the keys | laptop: //localhost:8000//, container: //keycloak:8080// |
-  | //issuer-uri// | what the card SAYS | always //http://localhost:8000/realms/thoupay// |
-  //${KEYCLOAK_JWK_SET_URI:<laptop default>}// = env var, or the laptop default if not set.
-  **Port trap:** 8000 = laptop port (browser), 8080 = port inside the container (//8000:8080//).
+  | //jwk-set-uri// | where the API CAN REACH Keycloak for the keys | laptop: //localhost:8000//, container: //keycloak:8080// |
+  | //issuer-uri// | what the token SAYS | always //http:~//localhost:8000/realms/thoupay// |
+  //${AUTH_JWK_SET_URI:<laptop default>}// = the env var, or the laptop default if it is not set.
+  **Port mistake to avoid:** 8000 = port on your laptop (browser), 8080 = port inside the container (//8000:8080//).
   Mixing them up = 401 for everyone.
 
-  **And pin the guard's name:** //KC_HOSTNAME=http://localhost:8000// (Keycloak setting).
-  Without it, the guard prints whatever address you used to reach him.
-  A card fetched via //keycloak:8080// would say //iss = keycloak:8080// -> 401.
-  With it, every card says the same name.
-  **Production:** one public address for everyone (e.g. //https://auth.thoupay.com//),
-  so the trap goes away: the name on the card = the address everyone uses.
+  **And fix Keycloak's public name:** //KC_HOSTNAME=http:~//localhost:8000// (Keycloak setting).
+  Without it, Keycloak writes whatever address was used to reach it into //iss//.
+  A token fetched via //keycloak:8080// would contain //iss = keycloak:8080// -> 401.
+  With it, every token contains the same issuer.
+  **Production:** one public address for everyone (e.g. //https:~//auth.thoupay.com//),
+  so the problem disappears: the issuer = the address everyone uses.
 end note
 
 note over KC, API
-  **The clock trap** //(design Q2, decided 2026-12-05)//
-  The card (JWT token) has two times written by the **guard's (Keycloak's) clock**:
-  //iat// = "made at", //exp// = "good until" (ours: 5 minutes after //iat//).
-  The door (Spring Boot API) checks them with **its own clock**.
+  **The clock problem** //(design Q2, decided 2026-12-05)//
+  The access token contains two times, written with **Keycloak's clock**:
+  //iat// = "issued at", //exp// = "expires at" (ours: 5 minutes after //iat//).
+  The Spring Boot API checks them with **its own clock**.
   If the two clocks differ a little (containers, laptops, VMs drift):
-  - door's clock **ahead**: a fresh card looks **expired** too early -> 401
-  - door's clock **behind**: a card made "in the future" may look wrong
+  - API clock **ahead**: a fresh token looks **expired** too early -> 401
+  - API clock **behind**: a token "issued in the future" may look wrong
 
   **Solution: 3 layers**
   1. **Keep clocks in sync** (//NTP//, ops). This is the main fix.
      Watch out: Docker Desktop's VM clock can fall behind after the laptop sleeps.
-  2. **Small grace time:** the door accepts a card up to **60 s** after //exp//
-     (Spring's default, //JwtTimestampValidator//). Not 1 hour: a stolen 5-min card would work 65 min.
-  3. **The web app recovers:** on an expired-card 401, it gets a fresh card and tries once more.
+  2. **Small grace time:** the API accepts a token up to **60 s** after //exp//
+     (Spring's default, //JwtTimestampValidator//). Not 1 hour: a stolen 5-minute token would work 65 minutes.
+  3. **The web app recovers:** on an expired-token 401, it gets a new token and tries once more.
   Clocks off by more than 60 s? Still 401. That's why ops alerts on clock drift.
 end note
 
 note over KC, API
-  **The roles trap** //(design section 3, decided 2026-12-05)//
-  The guard (Keycloak) writes the roles here on the card (JWT token):
+  **The roles problem** //(design section 3, decided 2026-12-05)//
+  Keycloak puts the roles here in the access token:
   //"realm_access": { "roles": ["CUSTOMER", "offline_access", "uma_authorization", "default-roles-thoupay"] }//
-  But the door (Spring Boot API) **by default** reads a different place: the //scope// claim
+  But Spring Security **by default** reads a different claim: //scope//
   (//"openid profile email"//) and turns it into //SCOPE_openid//, //SCOPE_profile//...
-  So out of the box, Spring **doesn't see CUSTOMER at all**. //hasRole("CUSTOMER")// fails -> 403.
-  Also: Keycloak adds 3 extra roles to everyone (//offline_access//, //uma_authorization//, //default-roles-thoupay//).
-  They are Keycloak housekeeping:
-  - //default-roles-thoupay// = a box (composite role) every new user gets; it holds the 2 below
-  - //offline_access// = may ask for a very long-lived refresh token ("stay logged in 30 days")
-  - //uma_authorization// = may use Keycloak's sharing feature (UMA). We use neither.
+  So by default, Spring **doesn't see CUSTOMER at all**. //hasRole("CUSTOMER")// fails -> 403.
+  Also: Keycloak adds 3 extra roles to every user (//offline_access//, //uma_authorization//, //default-roles-thoupay//).
+  They are Keycloak's internal roles:
+  - //default-roles-thoupay// = a composite role (a role that contains other roles) every new user gets; it contains the 2 below
+  - //offline_access// = may request a very long-lived refresh token ("stay logged in 30 days")
+  - //uma_authorization// = may use Keycloak's resource-sharing feature (UMA). We use neither.
 
-  **Solution: a small mapper with an allow-list**
+  **Solution: a converter with an allow-list**
   It reads //realm_access.roles// and keeps **only our 5 roles** -> //ROLE_CUSTOMER//, ...
-  Everything else is dropped (housekeeping roles, typos like //OPS_ADMN//, roles of other projects).
-  Why allow-list, not block-list? **Default deny:** unknown = no power.
-  Cost: a real new business role needs a code change. Good: it gets reviewed.
+  Everything else is dropped (Keycloak's internal roles, typos like //OPS_ADMN//, roles of other projects).
+  Why an allow-list, not a block-list? **Default deny:** an unknown role grants nothing.
+  Cost: a real new business role needs a code change. Good: that change gets reviewed.
 
   **Why "realm_access"?** Keycloak has 2 kinds of roles:
-  - realm roles = for the whole building -> //realm_access.roles// (ours)
-  - client roles = for one app only -> //resource_access.<client-id>.roles//
+  - realm roles = valid for the whole realm -> //realm_access.roles// (ours)
+  - client roles = valid for one client only -> //resource_access.<client-id>.roles//
 
-  **No roles at all?** (user //no-role//, or //realm_access// missing from the card)
+  **No roles at all?** (user //no-role//, or //realm_access// missing from the token)
   -> roles = //[]//, never null, never a crash (500).
-  The card is real, so: //GET /api/v1/me// -> 200 //roles: []//, every room -> 403.
+  The token is valid, so: //GET /api/v1/me// -> 200 //roles: []//, every role-protected endpoint -> 403.
   //realm_access// missing -> also log a WARN: if it's missing for everyone,
   someone changed Keycloak settings, and on-call needs to know why all users get 403.
 end note
 
 note over KC, API
-  **The open-paths trap** //(design section 3, decided 2026-12-05)//
-  Once the door (Spring Boot API) checks cards, **every** path needs one, even the health check.
-  Kubernetes asks "are you alive?" (/actuator/health/liveness) without a card -> 401 -> it thinks the pod is
+  **The public paths problem** //(design section 3, decided 2026-12-05)//
+  Once the Spring Boot API checks tokens, **every** path needs one, even the health check.
+  Kubernetes calls //"/actuator/health/liveness"// without a token -> 401 -> it thinks the pod is
   broken and restarts it, again and again.
-  **Solution:** a small list of open paths: /actuator/health/~*~*, /swagger-ui/~*~*, /v3/api-docs/~*~*.
-  Everything else needs a card (the rest of /actuator too). Same idea as roles: **default deny**.
+  **Solution:** a short list of public paths: /actuator/health/~*~*, /swagger-ui/~*~*, /v3/api-docs/~*~*.
+  Everything else needs a token (the rest of /actuator too). Same idea as roles: **default deny**.
 
-  **The door remembers nobody** //(stateless, decided 2026-12-05)//
-  Every request shows the card. No session, no //JSESSIONID// cookie.
-  -> any pod can answer any request, and **CSRF protection is off** (CSRF needs a cookie the
-  browser sends by itself; our card is in a header only our app adds).
+  **The API keeps no session** //(stateless, decided 2026-12-05)//
+  Every request carries the token. No server session, no //JSESSIONID// cookie.
+  -> any pod can answer any request, and **CSRF protection is off** (CSRF attacks need a cookie the
+  browser sends automatically; our token is in a header that only our web app adds).
   Full picture: //3-browser-security/stateless-and-csrf.puml//
 
-  **What makes the door able to check cards at all?**
-  One starter: //spring-boot-starter-oauth2-resource-server// ("resource server" = OAuth2's name for the door).
-  Step by step inside the door (open paths -> card reader -> card checker -> role mapper -> 401/403/200):
+  **What makes the API able to check tokens at all?**
+  One starter: //spring-boot-starter-oauth2-resource-server// ("resource server" = OAuth2's name for an API that accepts tokens).
+  Step by step inside the API (public paths -> read token -> verify token -> map roles -> 401/403/200):
   //4-spring-security/resource-server-flow.puml//
-  The door's rulebook (//SecurityFilterChain//: the line of checkers, open paths, first match wins):
+  The configuration (//SecurityFilterChain//: the list of filters, public paths, first match wins):
   //4-spring-security/security-filter-chain.puml//
-  Behind the scenes (card reader, catcher, rules checker, why 401 vs 403): //4-spring-security/how-spring-security-works.puml//
+  Behind the scenes (which class reads the token, which one turns errors into 401/403): //4-spring-security/how-spring-security-works.puml//
 end note
 
-API --> APP : 16. "You are customer. Your role is CUSTOMER."\n//200 OK { sub, username, roles }//
+API --> APP : 16. //200 OK { sub, username: "customer", roles: ["CUSTOMER"] }//
 deactivate API
-APP --> B : 17. "Hello, customer"
+APP --> B : 17. shows "Hello, customer"
 deactivate APP
 
-== Testing the door (Spring Boot API) without the guard (Keycloak) ==
+newpage ThouPay login, page 3: refresh, logout, tests
+
+== After login: a new access token before the old one expires (refresh, WAL-0.5 frontend) ==
+
+note over APP, KC
+  The access token lives **5 minutes**. Asking for the password every 5 minutes is bad UX.
+  So in step 13 Keycloak also returned a **refresh token**: a longer-lived token
+  that only Keycloak accepts, never the Spring Boot API.
+  //oidc-client-ts// (//automaticSilentRenew//) uses it about a minute before the access token expires.
+end note
+APP -> KC : 18. //POST /token, grant_type=refresh_token//
+KC --> APP : 19. new access token (+ a new refresh token)\n//no password, no page change//
+note right of KC
+  Keycloak can refuse here: user disabled, session ended (logout in another tab or app),
+  or the refresh token too old. Then the web app must send the user to the login page again.
+  That's how a disabled user loses access within ~5 minutes, even though the API never calls Keycloak per request.
+end note
+
+== Logging out (WAL-0.5 frontend) ==
+
+B -> APP : 20. clicks "Log out"
+APP -> APP : 21. delete the tokens\n//(sessionStorage cleared)//
+APP -> KC : 22. browser goes to Keycloak's logout endpoint\n//GET /logout?id_token_hint=...&post_logout_redirect_uri=http:~//localhost:5173~///\n//(end_session_endpoint)//
+KC --> B : 23. Keycloak session ended, redirect back to the web app (logged out)
+note right of KC
+  **Why go to Keycloak at all?** Keycloak keeps its own **session cookie** (SSO = single sign-on).
+  Only deleting the web app's tokens = the next "Log in" click gets new tokens **without a password**,
+  because Keycloak's session still exists. On a shared computer that's a real security hole.
+  **Keycloak setting needed:** "Valid post logout redirect URIs" = //+// (same as the redirect URIs).
+  Missing -> logout ends on a Keycloak error page (we hit this in WAL-0.5).
+  **Not solved by logout:** an access token that was already copied stays valid until //exp//
+  (max 5 minutes). That's one reason access tokens are short-lived.
+end note
+
+== Testing the Spring Boot API without Keycloak ==
 
 note over API
   **How we test** //(design AC 3, decided 2026-12-05)//
-  The test makes its **own test stamp** (an RSA key pair) and prints its own cards (JWT tokens):
-  good CUSTOMER, **expired**, **wrong issuer**, no //realm_access//, no-role.
-  The Spring Boot API is told: "trust this test stamp". All its real checks still run.
-  **Not** //jwt()// (MockMvc helper): it tells the Spring Boot API "skip the check, pretend
-  they're logged in", so it can't prove "expired JWT token -> 401".
-  Real Keycloak in Testcontainers: most real, but slow (~20-30 s). Maybe later, one end-to-end test.
-  Full picture (key pair, the issuer trap in a hand-made decoder, which card proves what): //5-testing/test-card-printer.puml//
+  The test creates its **own RSA key pair** and signs its own JWT tokens with the private key:
+  valid CUSTOMER, **expired**, **wrong issuer**, no //realm_access//, no role.
+  The Spring Boot API is configured to trust the test's public key. All real checks still run.
+  **Not** //jwt()// (a MockMvc helper): it tells Spring Security "skip the token check, treat the user
+  as logged in", so it can't prove "expired JWT token -> 401".
+  Real Keycloak in Testcontainers: closest to production, but slow (~20-30 s). Maybe later, one end-to-end test.
+  Full picture (key pair, the issuer check in a hand-built decoder, which token proves what): //5-testing/test-token-signing.puml//
 end note
 
 note over B, T
-  **Remember in 4 lines**
-  1. The password only goes to the guard (Keycloak). Never to the app, never to the API.
-  2. The juice goes at the start, the apple at the end. No apple, no card (PKCE).
-  3. The door checks the card's stamp, maker and date by itself (public keys downloaded once).
-  4. Setup is saved in git without secrets. A fresh Keycloak rebuilds it and makes its own stamp.
+  **Remember in 6 lines**
+  1. The password only goes to Keycloak. Never to the web app, never to the API.
+  2. PKCE: the code_challenge (hash) goes first, the code_verifier (secret) last. Wrong verifier = no tokens.
+  3. The API verifies the token's signature, issuer and expiry by itself (public keys downloaded once).
+  4. Setup is saved in git without secrets. A fresh Keycloak rebuilds the realm and creates its own signing keys.
+  5. Short access token + refresh token = no password every 5 minutes, and a disabled user loses access within ~5 minutes.
+  6. Logout must go through Keycloak, or Keycloak's session logs the user straight back in.
 end note
 
 @enduml

@@ -1,5 +1,5 @@
 @startuml pkce-verifier-challenge
-title How code_verifier and code_challenge work\n(the apple and the juice)
+title How code_verifier and code_challenge work (PKCE)
 
 skinparam shadowing false
 skinparam defaultFontSize 13
@@ -7,63 +7,66 @@ skinparam noteBackgroundColor #FFFBE6
 skinparam noteBorderColor #C9A227
 skinparam sequenceGroupBorderColor #888888
 
-participant "Your helper\n//(customer web app)//" as APP
-participant "Browser address bar\n//(many eyes can see it)//" as URL
-participant "Guard\n//(Keycloak)//" as KC
-actor "Thief" as T
+participant "Customer web app\n//(React, in the browser)//" as APP
+participant "Browser address bar\n//(URLs are visible to\nhistory, extensions, logs)//" as URL
+participant "Keycloak\n//(login server)//" as KC
+actor "Attacker" as T
 
 note over APP, T
-  **apple** = **code_verifier**   (the secret, a long random text)
-  **juice** = **code_challenge**  (made from the apple)
-  **juicer** = **SHA-256**        (apple -> juice is easy, juice -> apple is impossible)
+  **PKCE** (Proof Key for Code Exchange) proves that the app which **finishes** a login
+  is the same app that **started** it.
+  - **code_verifier** = a long random secret string, created by the web app, never put in a URL
+  - **code_challenge** = SHA-256(code_verifier), safe to show to anyone
+  - **SHA-256** = a hash function: verifier -> challenge is easy, challenge -> verifier is impossible
+  - **authorization code** = one-time value Keycloak returns after login, exchanged for the access token
 end note
 
-== Step 1: make the apple and the juice ==
+== Step 1: create the code_verifier and the code_challenge ==
 
-APP -> APP : pick a random apple\n//code_verifier = "abc123..."//
-APP -> APP : put the apple in the juicer\n//code_challenge = SHA-256("abc123...")//\n//= "Xy9k..."//
+APP -> APP : create a random secret string\n//code_verifier = "abc123..."//
+APP -> APP : hash it\n//code_challenge = SHA-256("abc123...")//\n//= "Xy9k..."//
 note right of APP
-  The helper **hides the apple**.
-  It never goes in the address bar.
+  The web app **keeps the code_verifier** (in sessionStorage).
+  It never goes into a URL.
 end note
 
-== Step 2: send only the juice (the first trip, everyone can see it) ==
+== Step 2: send only the code_challenge (in the URL, visible) ==
 
-APP -> URL : go to the guard with the juice\n//code_challenge=Xy9k...//\n//code_challenge_method=S256//
-URL -> KC : juice "Xy9k..."
-T -> URL : the thief looks
+APP -> URL : redirect to Keycloak\n//code_challenge=Xy9k...//\n//code_challenge_method=S256//
+URL -> KC : code_challenge "Xy9k..."
+T -> URL : the attacker reads the URL
 note right of T
-  The thief sees the juice.
-  The juice is **useless** to them:
-  they can't make the apple from it.
+  The attacker sees the code_challenge.
+  It is **useless** to them:
+  a hash can't be turned back into the code_verifier.
 end note
-KC -> KC : login OK.\n**keep the juice "Xy9k..." with ticket XYZ**
-KC -> URL : here is ticket XYZ\n//?code=XYZ//
-URL -> APP : ticket XYZ
-T -> URL : the thief steals ticket XYZ too
+KC -> KC : password correct.\n**store "Xy9k..." together with code XYZ**
+KC -> URL : redirect back\n//?code=XYZ//
+URL -> APP : code XYZ
+T -> URL : the attacker steals code XYZ too
 
-== Step 3: the thief tries first ==
+== Step 3: the attacker tries first ==
 
-T -> KC : "here is ticket XYZ, give me the card"
-KC -> KC : where is your apple?\nno apple -> no juice to compare
-KC --> T : **NO card**
+T -> KC : //POST /token, code=XYZ// (no code_verifier)
+KC -> KC : code XYZ has a code_challenge.\nno code_verifier -> nothing to compare
+KC --> T : **error, NO token**
 note right of T
-  The thief has the ticket and the juice.
-  But the guard wants the **apple**.
-  The thief does not have it.
+  The attacker has the code and the code_challenge.
+  But Keycloak requires the **code_verifier**.
+  The attacker doesn't have it.
 end note
 
-== Step 4: the real helper comes (direct call, not the address bar) ==
+== Step 4: the web app finishes the login (direct HTTP call, not via the URL) ==
 
-APP -> KC : "here is ticket XYZ + my apple"\n//code=XYZ, code_verifier=abc123...//
-KC -> KC : put this apple in the juicer\n//SHA-256("abc123...") = "Xy9k..."//
-KC -> KC : new juice "Xy9k..." == saved juice "Xy9k..." ?\n**YES, same apple, same helper**
-KC --> APP : here is the **visitor card**\n//(access token)//
+APP -> KC : //POST /token, code=XYZ, code_verifier=abc123...//
+KC -> KC : hash the code_verifier\n//SHA-256("abc123...") = "Xy9k..."//
+KC -> KC : computed "Xy9k..." == stored "Xy9k..." ?\n**YES: same secret, so the same app that started the login**
+KC --> APP : **access token**
 
 note over APP, T
   **One line to remember:**
-  At the start, the helper shows the juice. At the end, the helper shows the apple.
-  The guard makes juice from the apple and checks: same juice? Then it is the same helper.
+  At the start, the web app sends the hash (code_challenge). At the end, it sends the secret (code_verifier).
+  Keycloak hashes the secret and compares: same hash = same app.
 end note
 
 @enduml

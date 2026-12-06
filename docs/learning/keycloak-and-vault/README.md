@@ -10,6 +10,7 @@
 | 1 | This page | 10 min | Why ThouPay needs both, and how they differ |
 | 2 | [vault-basics.md](vault-basics.md) | about 1.5 h | Secrets, seal/unseal, tokens, policies, dev mode vs normal mode, Spring Cloud Vault |
 | 3 | [keycloak-basics.md](keycloak-basics.md) | about 1.5 h | Realms, clients, users, roles, login flow, JWT tokens, Spring resource server |
+| 4 | [frontend-auth-for-tech-leads.md](frontend-auth-for-tech-leads.md) | about 1 h | The frontend side of login (PKCE, refresh, logout), the decisions you own, what to tell a frontend team, how to review their PR |
 
 Vault comes first because WAL-0.4 comes first, and because you are adding Vault to Compose right now.
 

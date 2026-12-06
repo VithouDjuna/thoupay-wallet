@@ -31,7 +31,7 @@ rectangle "**Layer 5: Authentication** (who are you?)" as L5 #EEFFEE {
   component "**AuthenticationManager**\n(implementation: //ProviderManager//)\nasks each provider: can you handle this?" as AM
   component "**JwtAuthenticationProvider**\nhandles //BearerTokenAuthenticationToken//" as JAP
   component "**JwtDecoder**\n1. verify signature (public key)\n2. validators: //iss//, //exp//" as DEC
-  component "**JwtAuthenticationConverter**\nJWT claims -> authorities\n(our role mapper goes here)" as CONV
+  component "**KeycloakJwtAuthenticationConverter**\n(ours, replaces Spring's default)\nJWT claims -> authorities //ROLE_...//" as CONV
 }
 
 rectangle "**Layer 6: Authorization** (may you do this?)" as L6 #FFF5EE {
@@ -39,7 +39,7 @@ rectangle "**Layer 6: Authorization** (may you do this?)" as L6 #FFF5EE {
 }
 
 component "**SecurityContextHolder**\nholds the //Authentication//\nfor the current request (thread)" as SCH
-component "**AuthenticationEntryPoint** -> 401\n**AccessDeniedHandler** -> 403" as ERR
+component "**AuthProblemDetailHandler** (ours)\nas //AuthenticationEntryPoint// -> 401\nas //AccessDeniedHandler// -> 403\nproblem+json body" as ERR
 
 CLIENT --> DFP : 1. HTTP request
 DFP --> FCP : 2. forward
@@ -65,13 +65,13 @@ note as N1
   | 1 | Tomcat | receives HTTP, runs servlet filters, then servlets | Spring Boot (embedded) |
   | 2 | //DelegatingFilterProxy// | bridge: servlet world -> Spring beans | Spring Boot (auto) |
   | 3 | //FilterChainProxy// | entry to Spring Security, picks a //SecurityFilterChain// | Spring Boot (auto) |
-  | 4 | //SecurityFilterChain// | ordered list of security filters | **you** (//SecurityConfiguration//) |
-  | 5 | //AuthenticationManager// -> //JwtAuthenticationProvider// | turns a raw token into an //Authentication// | //oauth2ResourceServer(jwt)// in your chain |
+  | 4 | //SecurityFilterChain// | ordered list of security filters | **you** (//SecurityConfiguration// + //*Customizer// classes) |
+  | 5 | //AuthenticationManager// -> //JwtAuthenticationProvider// | turns a raw token into an //Authentication// | //oauth2ResourceServer(jwt)// (//OAuth2ResourceServerCustomizer//) |
   | 5 | //JwtDecoder// | signature + //iss// + //exp// checks | yml (app) / your test bean (tests) |
-  | 5 | //JwtAuthenticationConverter// | claims -> authorities (//ROLE_...//) | **you** (role mapper, next steps) |
-  | 6 | //AuthorizationManager// | allowed or denied | **you** (//authorizeHttpRequests// rules) |
+  | 5 | //KeycloakJwtAuthenticationConverter// | claims -> authorities (//ROLE_...//), allow-list | **you** |
+  | 6 | //AuthorizationManager// | allowed or denied | **you** (//AuthorizedHttpRequestsCustomizer// rules) |
   | - | //SecurityContextHolder// | current user, per request | Spring Security |
-  | - | //AuthenticationEntryPoint// / //AccessDeniedHandler// | 401 / 403 response | default now, **yours** later (problem+json) |
+  | - | //AuthProblemDetailHandler// | 401 / 403 response as problem+json | **you** |
   | 7 | //DispatcherServlet// | Spring MVC: finds the controller, 404 if none | Spring Boot |
 end note
 
