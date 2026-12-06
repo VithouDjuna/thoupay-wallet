@@ -25,6 +25,10 @@ public class JwtGenerator {
         return encoder.encode(JwtEncoderParameters.from(builder.build())).getTokenValue();
     }
 
+    public String getActiveToken() {
+        return getAccessToken(builder -> builder.expiresAt(notExpired()));
+    }
+
     public static Instant notExpired() {
         return Instant.now().plus(5, ChronoUnit.MINUTES);
     }

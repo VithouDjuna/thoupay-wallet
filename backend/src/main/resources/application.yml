@@ -43,4 +43,7 @@ management:
       show-components: always
 logging:
   level:
-    io.github.vithoudjuna.backend.identity.security.ProblemDetailAuthenticationEntryPoint: debug
+    io.github.vithoudjuna.backend.identity.security.AuthProblemDetailHandler: debug
+app:
+  cors:
+    allowed-origins: ${APP_CORS_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:5174}

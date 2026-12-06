@@ -10,13 +10,14 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.RequestBuilder;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers;
-import org.springframework.util.StringUtils;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -93,7 +94,7 @@ class ApiEndpointTest {
     @Test
     @DisplayName("GET /api/v1/me -> assert status 200")
     void testMeApiWithoutRoles() throws Exception {
-        String accessToken = jwtGenerator.getAccessToken(builder -> builder.expiresAt(notExpired()));
+        String accessToken = jwtGenerator.getActiveToken();
 
         mockMvc.perform(MockMvcRequestBuilders.get("/api/v1/me").headers(httpHeaders -> httpHeaders.setBearerAuth(accessToken)))
                 .andExpect(MockMvcResultMatchers.status().is(200))
@@ -107,7 +108,7 @@ class ApiEndpointTest {
         JwtEncryptionGenerator unknownJwtGenerator = new JwtEncryptionGenerator(issuer);
         JwtGenerator jwtGenerator = new JwtGenerator(issuer, unknownJwtGenerator.getEncoder());
 
-        String unknownAccessToken = jwtGenerator.getAccessToken(builder -> builder.expiresAt(notExpired()));
+        String unknownAccessToken = jwtGenerator.getActiveToken();
 
         expectUnauthorized(MockMvcRequestBuilders.get("/api/v1/me").headers(httpHeaders -> httpHeaders.setBearerAuth(unknownAccessToken)));
     }
@@ -120,6 +121,42 @@ class ApiEndpointTest {
                 )));
 
         expectForbidden(MockMvcRequestBuilders.get("/api/v1/admin/ping").headers(httpHeaders -> httpHeaders.setBearerAuth(customerRoleToken)));
+    }
+
+    @Test
+    void testMeApiWithWrongIssuer() throws Exception {
+        String accessToken = jwtGenerator.getAccessToken(builder -> builder.issuer("http://localhost:8000/realms/other").expiresAt(notExpired()));
+        expectUnauthorized(MockMvcRequestBuilders.get("/api/v1/me").headers(httpHeaders -> httpHeaders.setBearerAuth(accessToken)));
+    }
+
+    @Test
+    void testCorsOrigin() throws Exception {
+        mockMvc.perform(MockMvcRequestBuilders.options("/api/v1/me")
+                .headers(httpHeaders -> {
+                    httpHeaders.setOrigin("http://localhost:5173");
+                    httpHeaders.setAccessControlRequestMethod(HttpMethod.GET);
+                    httpHeaders.setAccessControlRequestHeaders(Collections.singletonList(HttpHeaders.AUTHORIZATION));
+                }))
+                .andExpect(MockMvcResultMatchers.status().is(200))
+                .andExpect(MockMvcResultMatchers.header().string(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, "http://localhost:5173"));
+    }
+
+    @Test
+    void testUnknownOrigin() throws Exception {
+        mockMvc.perform(MockMvcRequestBuilders.options("/api/v1/me")
+                .headers(httpHeaders -> {
+                    httpHeaders.setOrigin("http://evil.com");
+                    httpHeaders.setAccessControlRequestMethod(HttpMethod.GET);
+                    httpHeaders.setAccessControlRequestHeaders(Collections.singletonList(HttpHeaders.AUTHORIZATION));
+                }))
+                .andExpect(MockMvcResultMatchers.status().is(403))
+                .andExpect(MockMvcResultMatchers.header().doesNotExist(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN));
+    }
+
+    @Test
+    void testLiveness() throws Exception {
+        mockMvc.perform(MockMvcRequestBuilders.get("/actuator/health/liveness"))
+                .andExpect(MockMvcResultMatchers.status().is(200));
     }
 
     private void expectUnauthorized(RequestBuilder requestBuilder) throws Exception {
