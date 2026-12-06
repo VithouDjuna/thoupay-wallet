@@ -76,4 +76,21 @@ note over APP, CTRL
   **curl / Postman** never send a preflight and ignore CORS: CORS protects the customer's browser, the JWT check protects the API.
 end note
 
+note over APP, CTRL #E8F4FF
+  **REMEMBER (in my own words, 2026-12-06)**
+  One fetch() from Chrome = **2 requests** to Spring Boot:
+  **1. Preflight** (OPTIONS, **no JWT token**) -> //CorsFilter// answers yes/no **by itself** and stops the chain.
+  **2. Real request** (GET + JWT token) -> only if 1 said yes -> //CorsFilter// adds its header -> JWT check -> controller.
+
+  **Why the preflight test gets 200 without a token** (proved by experiment):
+  | //http.cors(...)// **on** | OPTIONS, no token | **200** | CorsFilter answers, JWT check never runs |
+  | //http.cors(...)// **off** | OPTIONS, no token | **401** | no CorsFilter -> request reaches the JWT check |
+
+  **Postman with the same headers:** OPTIONS -> 200 with **empty body** (only "origin allowed" headers, no data);
+  GET without token -> **401**. A preflight 200 never contains data.
+
+  **CORS does NOT stop XSS:** injected JavaScript runs **inside** app.thoupay.com, so its Origin is allowed.
+  CORS stops **other websites**, not bad code on our own site (defences: CSP, React escaping, BFF D32, step-up auth).
+end note
+
 @enduml
