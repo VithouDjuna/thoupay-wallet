@@ -1,6 +1,26 @@
-# Current discussion (2026-12-05)
+# Current discussion (2026-12-06)
 
-## 2026-12-05 update (read first)
+## 2026-12-06 update (read first)
+- **AC 1 list ✅ done (developer's code, green, not committed when last checked).** `testMeApiWithoutRoles` (no realm_access → 200,
+  `isArray()` + `isEmpty()`; first version used only `isEmpty()`, which passes on missing/null → explained). 401 tests now hit `/api/v1/me`.
+  `testMeApiWithForeignSignature`: second key pair via their extracted helpers `JwtEncryptionGenerator` / `JwtGenerator`, red check seen
+  (trusted encoder → "expected 401 but was 200"). Own `identity/security/ProblemDetailAuthenticationEntryPoint`: delegates to
+  `BearerTokenAuthenticationEntryPoint` first (keeps `WWW-Authenticate`, RFC 9110 MUST), static detail, reason logged at DEBUG
+  (`addKeyValue("reason")` + `{}` placeholder: default console pattern doesn't print key-values). Registered inside `oauth2ResourceServer(...)`
+  (covers no-header too). Shared `expectUnauthorized(token)` checks status, problem+json, title, literal detail, header.
+  Bugs they hit: `setDetail(authException.getMessage())` (leak), `setBearerAuth(null)` sends `Bearer null` → fixed with `hasText`.
+  They also split `SecurityConfiguration` into `identity/security/*Customizer` classes (review at PR time).
+- Explained in chat: zero trust for money → **D33** (`602ed6d`); body signing (HMAC) only server-to-server; tampered `toWallet` cases
+  (user / MITM / XSS) → step-up auth (OTP, "send $100 to W-9?") planned as PO requirement change on the transfer ticket;
+  `problem+json` purpose; tests protect the contract.
+- Claude slip: a docs commit picked up staged code once; undone with `reset --soft` (always commit docs with `-- <path>`).
+- Hold nits for code review: `JwtEncryptionGenerator` name (signing ≠ encryption), helpers in root test package, `JsonMapper.shared()` vs
+  injected mapper, DisplayNames ("testMeApiWithForeignSignature", duplicate "assert status 401/200"), earlier nits below.
+- **Next (start here):** developer commits AC 1 (`feat(WAL-0.5): ...`), then **AC 2**: OPS_ADMIN-only endpoint, CUSTOMER → 403
+  `problem+json` (own `AccessDeniedHandler`, same pattern), then AC 3 (PR line why no real Keycloak in tests).
+- Open question: staged deletion of `diagram/2-pkce/pkce-cheatsheet.puml` (README + keycloak-basics.md still link it). Ask before committing.
+
+## 2026-12-05 update
 - Step 1 (Keycloak DB user) ✅ committed `2259d18` + runbook row `320e20a`.
 - Learned PKCE by chat (apple = verifier, juice = challenge, hashing ≠ encryption). Diagrams: `docs/learning/keycloak-and-vault/diagram/` in numbered topic folders, index `diagram/README.md`.
 - **D32** (tech lead call): browser PKCE now, BFF for production; own ticket before Phase 9.
