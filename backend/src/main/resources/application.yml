@@ -23,6 +23,12 @@ spring:
   datasource:
     hikari:
       connection-timeout: 5000
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${AUTH_ISSUER_URI:http://localhost:8000/realms/thoupay}
+          jwk-set-uri: ${AUTH_JWK_SET_URI:http://localhost:8000/realms/thoupay/protocol/openid-connect/certs}
 management:
   endpoint:
     health:
@@ -35,3 +41,6 @@ management:
           include:
             - livenessState
       show-components: always
+logging:
+  level:
+    io.github.vithoudjuna.backend.identity.security.ProblemDetailAuthenticationEntryPoint: debug
