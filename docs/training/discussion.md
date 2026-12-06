@@ -106,8 +106,9 @@
   2. expired + no-token tests → URL `/api/v1/me` 3. token signed with a different RSA key, right issuer → 401 4. own `AuthenticationEntryPoint`
   → 401 `problem+json`, assert content type. Then AC 2 (OPS_ADMIN-only endpoint, CUSTOMER → 403 problem+json), AC 3 (one PR line why no real Keycloak).
   Hold nits: unused imports (converter, MeController), `jakarta.annotation.Nonnull` vs jspecify, `MeRecord` → `MeResponse`, `KeycloakParameters` renamed `JwtParameters`?
-  Developer got frustrated when Claude dropped tech labels ("why you always mix everything") → always "door (Spring Boot API)", one thing per message.
-  `login-pkce.puml` = the one growing story diagram; add each new concept there, always label "guard (Keycloak)", "door (Spring Boot API)".
+  Developer got frustrated when Claude dropped tech labels ("why you always mix everything") → one thing per message.
+  `login-pkce.puml` = the one growing story diagram; add each new concept there. **Superseded 2026-12-06:** no metaphors at all
+  (no guard/door/card/apple), plain tech names only; all diagrams rewritten (`e0cdb46`).
   Developer asked "what if we miss a secret?" → follow-up (tech lead call): add **gitleaks** secret scanning to CI (+ optional pre-commit hook)
   after WAL-0.5; a leaked secret is rotated, not just deleted from git.
   Hold for AC 1: `no-role` still has `default-roles-thoupay` (offline_access, uma_authorization) in the token → mapping must keep only business roles.
