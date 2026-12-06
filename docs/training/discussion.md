@@ -1,6 +1,35 @@
 # Current discussion (2026-12-06)
 
-## 2026-12-06 update (read first)
+## 2026-12-06 late (read first): PR #18 ✅ merged `61c7d64`, approved round 2
+- Round 2: code approved; PR body fixed after review (title, AC 1 test names, `## Decisions`). Coached: AC 3 Decision lacks the cost,
+  issuer Decision names the problem not the choice. Developer needed the roles allow-list explained very simply ("keep only our 5 roles").
+- Claude's 3 docs commits weren't in the developer's push → not in the squash; cherry-picked onto `feature/WAL-0.5-frontend`.
+- Developer asked "Keycloak UI or Keycloakify?" → **D35** (Keycloak hosted login page, Keycloakify maybe before Phase 9, never an in-app form).
+- Claude's frontend done on `feature/WAL-0.5-frontend` (`904d596` code, `0c681be` docs): workspaces customer-web/admin-web/shared,
+  oidc-client-ts PKCE, generated API types, `frontend-ci.yml`, `get-token.sh`, runbook (tokens, 401 causes, web apps), `frontend.md` with
+  4 API issues (`*/*` content type, optional fields, 401/403 undocumented, `MeRecord` name). Post-logout redirect `+` on both web clients.
+  Developer clicked through both apps: login + logout work.
+- Open: developer's `customer` password ≠ `customer-local` (ask); their uncommitted `KeycloakJwtAuthenticationConverter.java` edit sits on this branch.
+- **Next (start here):** developer pushes `feature/WAL-0.5-frontend`, opens the PR, reviews Claude's code; merge closes WAL-0.5.
+  Then WAL-0.6 logging (ELK). API issues from `frontend.md` go into the next backend PR touching `identity`.
+
+## 2026-12-06 evening: WAL-0.5 fixes for code review round 1, pushed
+- PR #18 head now `24cab07` (pushed, in sync). Done since round 1 (`aab3de9`): AC 2 (`79a6367`), CORS 5173/5174 + public path test +
+  wrong-issuer test (`2f705e5`), `thoupay-swagger` in realm export (`1ffc73a`), Swagger UI login (`24cab07`).
+  Should fixes done: converter injected, DEBUG logger → `AuthProblemDetailHandler`.
+- Swagger: `identity/security/OpenApiConfiguration` (`@OpenAPIDefinition` global `keycloak` requirement + `@SecurityScheme` OAUTH2 auth-code),
+  URLs `app.auth.authorization-url` / `token-url` built from `issuer-uri` (browser-facing → correct), springdoc PKCE on,
+  `client-id: ${AUTH_SWAGGER_CLIENT_ID:thoupay-swagger}`, `persist-authorization: true` (localStorage, local only), `/swagger-ui.html` public.
+  Proof: Swagger Authorize as `customer` → `/me` 200 `roles: ["CUSTOMER"]`. Test on `/v3/api-docs` `authorizationUrl` endsWith `/protocol/openid-connect/auth`, seen red.
+- Corrected along the way: added `localhost:8080` to API CORS (not needed, same origin) → removed; `pre-loading-enabled` (they thought it fails startup;
+  it runs in a background thread → only logs) → removed, test instead; own keys under `springdoc.*` → moved to `app.auth.*`;
+  **derived `jwk-set-uri` from issuer** → reverted (design Q1: issuer = public name, jwk = internal address). They pushed back
+  ("we'll bind service name in compose") → explained `iss` mismatch + browser can't resolve `keycloak:8080`; they accepted. Re-check when the API runs in Compose.
+- Developer wants explanations as short bullets under small bold headings (memory updated).
+- **Next (start here):** PR #18 body (self-check block, Refs, ACs + pasted proof, AC 3 Decision line, title `feat(WAL-0.5): …`), then code review round 2.
+  Hold nits from round 1 review.md + `BackendApplication` lost its final newline, `OpenApiConfiguration` lives in `identity.security` (app-wide → config package per D34?).
+
+## 2026-12-06 earlier update
 - **AC 1 list ✅ done (developer's code, green, not committed when last checked).** `testMeApiWithoutRoles` (no realm_access → 200,
   `isArray()` + `isEmpty()`; first version used only `isEmpty()`, which passes on missing/null → explained). 401 tests now hit `/api/v1/me`.
   `testMeApiWithForeignSignature`: second key pair via their extracted helpers `JwtEncryptionGenerator` / `JwtGenerator`, red check seen
@@ -16,7 +45,7 @@
 - Claude slip: a docs commit picked up staged code once; undone with `reset --soft` (always commit docs with `-- <path>`).
 - Hold nits for code review: `JwtEncryptionGenerator` name (signing ≠ encryption), helpers in root test package, `JsonMapper.shared()` vs
   injected mapper, DisplayNames ("testMeApiWithForeignSignature", duplicate "assert status 401/200"), earlier nits below.
-- **Next (start here):** AC 1 committed by developer (`9c9b623`, also carries the cheatsheet deletion). Now **AC 2**: OPS_ADMIN-only endpoint, CUSTOMER → 403
+- (Old, done) AC 1 committed by developer (`9c9b623`, also carries the cheatsheet deletion). Now **AC 2**: OPS_ADMIN-only endpoint, CUSTOMER → 403
   `problem+json` (own `AccessDeniedHandler`, same pattern), then AC 3 (PR line why no real Keycloak in tests).
 - `pkce-cheatsheet.puml` deleted on purpose by the developer; links now point to `pkce-verifier-challenge.puml`.
 

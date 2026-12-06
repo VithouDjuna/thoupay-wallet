@@ -1,5 +1,26 @@
 # WAL-0.5 review
 
+## Code review, round 2 (2026-12-06, PR #18, head `24cab07`)
+**Update 2026-12-06: ✅ APPROVED, round 2.** PR body fixed (title, AC 1 test names, Decisions). Coaching, not blocking: AC 3 Decision gives the
+why (speed) but not the cost (tests never see a real Keycloak token: claim shape, key rotation); issuer Decision names the problem, not the
+choice (two env vars: public name vs internal address). Frontend + runbook (DoD, Claude's part) follow in Claude's own PR; ticket closes after that.
+
+**Verdict (before the body fix):** 🔶 **Code approved, PR body not yet.** CI green (verify, backend, changes). All 4 Must fix + 3 Should fix from round 1 done and proven
+(public path test, CORS allow/deny tests, Swagger PKCE login + `/v3/api-docs` test seen red, wrong-issuer test, converter injected, DEBUG logger).
+Good: held the issuer vs `jwk-set-uri` split after a pushback, `@Validated` + `@NotEmpty` on CORS origins (fails at startup, not at runtime).
+
+### Must fix (PR body only)
+- PR body: no `## Decisions` section, but AC 3 says "see Decisions" (merge gate). → Do: add Decisions: AC 3 (own RSA key, no real Keycloak: why + what we lose), issuer vs `jwk-set-uri` split, roles allow-list. One line each, "chose X because Y; cost Z". ✔ Proof: PR page shows it.
+- PR title still `feature(WAl-0.5): …` (squash commit takes it). → Do: `feat(WAL-0.5): Keycloak JWT auth, roles, Swagger login`. ✔ Proof: PR page.
+- AC 1 "other realm → 401" points at `testUnknownOrigin`, which is the CORS test. → Do: `testMeApiWithWrongIssuer` + `testMeApiWithForeignSignature`. ✔ Proof: PR page.
+
+### Nits (follow-ups, not blocking)
+- New tests have no `@DisplayName` (`testCorsOrigin`, `testUnknownOrigin`, …); old ones still say "assert status 401/200".
+- `CorsHttpSecurityCustomizer`: `public` constants `IDEMPOTENCY_KEY`, `ALLOW_*` → private, or shared constants per D34; no `setMaxAge` (browser preflights every call).
+- ~~`OpenApiConfiguration` → config package (D34).~~ Withdrawn: D34 says config lives in the module that uses it; the security scheme is identity's → `identity.security` is right.
+- `BackendApplication.java` lost its final newline (noise diff).
+- Round 1 nits still open: `ROLE_` in two places, `MeRecord` → `MeResponse`, `JwtEncryptionGenerator` → `JwtSigningKeys`, helpers to `support/`, `@EnableWebSecurity`, jspecify.
+
 ## Code review, round 1 (2026-12-06, PR #18, head `79a6367`)
 **Verdict:** 🔶 **Not yet.** CI green, AC 1–3 proven (each 401/403 test seen red once). Blocked by the empty PR body and two scope items.
 Strong points: delegate-not-replace for 401/403, literal `detail` asserted, `Bearer null` bug found, `isArray()` gap closed.

@@ -1,0 +1,20 @@
+{
+  "name": "thoupay-frontend",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev:customer": "npm run dev -w @thoupay/customer-web",
+    "dev:admin": "npm run dev -w @thoupay/admin-web",
+    "build": "npm run build -w @thoupay/customer-web -w @thoupay/admin-web",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "gen:api": "openapi-typescript http://localhost:8080/v3/api-docs -o packages/shared/src/api/schema.d.ts"
+  },
+  "devDependencies": {
+    "openapi-typescript": "7.13.0",
+    "typescript": "5.9.3"
+  }
+}
