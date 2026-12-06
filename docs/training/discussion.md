@@ -1,6 +1,19 @@
 # Current discussion (2026-12-06)
 
-## 2026-12-06 late (read first): PR #18 ✅ merged `61c7d64`, approved round 2
+## 2026-12-06 end of day (read first): WAL-0.5 ✅ DONE
+- Frontend merged unreviewed by the developer's choice (PR #19 `d5a8258`); Claude's 4 later docs commits went in via PR #20 (`fd05fbb`).
+  `main` = everything. Review of Claude's frontend is still owed (points in the section below), not a blocker.
+- Also today: `docs/learning/keycloak-and-vault/frontend-auth-for-tech-leads.md` (developer asked how to lead a frontend team on auth
+  without coding it); **all 13 diagrams rewritten in plain tech terms, no metaphors** (developer's request), login-pkce split into 3 pages
+  (was cut at 4096 px), URLs escaped `http:~//`, diagrams match the merged code, `test-card-printer` → `test-token-signing`.
+- Developer prefers explanations as short bullets under bold headings (memory updated).
+- Branch for notes now: `feature/WAL-0.6-logging-elk` (from `fd05fbb`, no upstream; push with `git push -u origin feature/WAL-0.6-logging-elk`).
+- **Next (start here):** WAL-0.6 logging (ELK): in chat say what we do / what to prepare / what to learn (no prep.md), then design chat.
+  Still open: ask about the `customer` password (≠ `customer-local`) and their stashed `KeycloakJwtAuthenticationConverter.java` change;
+  4 API issues from `WAL-0.5-keycloak-auth/frontend.md` go into the next backend PR touching `identity`; follow-ups in WAL-0.5 `review.md`
+  (`exp` required, `aud` check, traceId in 401/403 → WAL-0.6, Keycloak alert, gitleaks).
+
+## 2026-12-06 late: PR #18 ✅ merged `61c7d64`, approved round 2
 - Round 2: code approved; PR body fixed after review (title, AC 1 test names, `## Decisions`). Coached: AC 3 Decision lacks the cost,
   issuer Decision names the problem not the choice. Developer needed the roles allow-list explained very simply ("keep only our 5 roles").
 - Claude's 3 docs commits weren't in the developer's push → not in the squash; cherry-picked onto `feature/WAL-0.5-frontend`.

@@ -22,14 +22,16 @@ Backend and infra: developer. Frontend: Claude.
 > Claude reads this at the start of every session. Chat history does not carry over between sessions,
 > so this file and `discussion.md` are the only memory that does.
 
-**Last updated:** 2026-12-06 (WAL-0.5 backend ✅ merged `61c7d64` (PR #18), approved in round 2. Ticket stays open until Claude's frontend + runbook PR on `feature/WAL-0.5-frontend`. Story target 2026-12-06 slipped as expected.)
+**Last updated:** 2026-12-06 end of day (WAL-0.5 ✅ DONE: backend PR #18 `61c7d64`, frontend PR #19 `d5a8258` + docs PR #20 `fd05fbb`. Next: WAL-0.6 logging (ELK). Story target 2026-12-06 slipped as expected; new WAL-0 date still to pick.)
 
 ### Current sprint and ticket
 - **Sprint 0** discussion is closed. All decisions are in `docs/decisions/sprint-0-decisions.md`.
 - **Current ticket:** WAL-0, Platform skeleton (`docs/backlog/E0-platform/WAL-0-platform-skeleton/ticket.md`), given 2026-11-24.
   - Split into 7 sub-tickets (WAL-0.1 … WAL-0.7), each with its own design, review and PR (design step back since D31, 2026-11-26). Story target: Sun 2026-12-06.
-  - **Now:** WAL-0.5 last DoD items (Claude's part): frontend login + `/me` in both apps (no `frontend/` folder yet), `frontend.md`,
-    runbook section (token by curl, common 401 causes). Branch `feature/WAL-0.5-frontend`. Then WAL-0.6 logging (ELK).
+  - **Now:** WAL-0.6 logging (ELK), not started. Branch `feature/WAL-0.6-logging-elk` exists (notes only). Then WAL-0.7 metrics.
+  - **WAL-0.5 frontend ✅ merged 2026-12-06** (Claude's part, PR #19/#20): `frontend/` workspaces (customer-web 5173, admin-web 5174, shared),
+    oidc-client-ts PKCE on Keycloak's page (D35), generated API types, frontend CI, `get-token.sh`, runbook (tokens, 401 causes, web apps).
+    Merged without the developer's review (their choice); review still owed. Learning: `frontend-auth-for-tech-leads.md`; diagrams now metaphor-free.
   - **WAL-0.5 backend ✅ merged 2026-12-06:** PR #18 squash-merged (`61c7d64`), approved in round 2 (round 1: empty PR body, missing CORS,
     Swagger login, public-path test). Resource server, allow-list role mapping, `/me`, problem+json 401/403, CORS from env var, Swagger PKCE login,
     Keycloak DB user + realm export. Good: every 401/403 test seen red, found `Bearer null` and `isArray()` gaps, held the issuer/jwk split after
