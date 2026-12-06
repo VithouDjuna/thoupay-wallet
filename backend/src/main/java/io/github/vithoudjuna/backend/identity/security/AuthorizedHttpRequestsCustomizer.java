@@ -7,7 +7,7 @@ import org.springframework.stereotype.Component;
 @Component
 class AuthorizedHttpRequestsCustomizer implements HttpSecurityCustomizer {
 
-    static final String[] PUBLIC_ACCESS_API = new String[]{"/actuator/health/**", "/swagger-ui/**", "/v3/api-docs/**"};
+    static final String[] PUBLIC_ACCESS_API = new String[]{"/actuator/health/**", "/swagger-ui/**", "/v3/api-docs/**", "/swagger-ui.html"};
 
     @Override
     public void customize(HttpSecurity httpSecurity) {

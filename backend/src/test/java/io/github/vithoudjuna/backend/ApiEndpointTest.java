@@ -159,7 +159,15 @@ class ApiEndpointTest {
                 .andExpect(MockMvcResultMatchers.status().is(200));
     }
 
-    private void expectUnauthorized(RequestBuilder requestBuilder) throws Exception {
+    @Test
+    void testApiDocs() throws Exception {
+        mockMvc.perform(MockMvcRequestBuilders.get("/v3/api-docs"))
+                .andExpect(MockMvcResultMatchers.status().is(200))
+                .andExpect(MockMvcResultMatchers.jsonPath("$.components.securitySchemes.keycloak.flows.authorizationCode.authorizationUrl")
+                        .value(Matchers.endsWith("/protocol/openid-connect/auth")));
+    }
+
+    void expectUnauthorized(RequestBuilder requestBuilder) throws Exception {
         mockMvc.perform(requestBuilder)
                 .andExpect(MockMvcResultMatchers.status().is(401))
                 .andExpect(MockMvcResultMatchers.content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
@@ -169,7 +177,7 @@ class ApiEndpointTest {
                 .andExpect(MockMvcResultMatchers.header().exists(HttpHeaders.WWW_AUTHENTICATE));
     }
 
-    private void expectForbidden(RequestBuilder requestBuilder) throws Exception {
+    void expectForbidden(RequestBuilder requestBuilder) throws Exception {
         mockMvc.perform(requestBuilder)
                 .andExpect(MockMvcResultMatchers.status().is(403))
                 .andExpect(MockMvcResultMatchers.content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
