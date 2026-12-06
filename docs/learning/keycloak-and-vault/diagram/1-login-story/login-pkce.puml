@@ -303,6 +303,38 @@ deactivate API
 APP --> B : 17. "Hello, customer"
 deactivate APP
 
+== After login: a new card before the old one runs out (refresh, WAL-0.5 frontend) ==
+
+note over APP, KC
+  The card (access token) lives **5 minutes**. Asking for the password every 5 minutes is bad UX.
+  So at step 13 the guard (Keycloak) also gave a **refresh token**: a second, longer-lived paper
+  that is only good at the guard desk, never at the door (Spring Boot API).
+  //oidc-client-ts// (//automaticSilentRenew//) uses it about a minute before the card expires.
+end note
+APP -> KC : 18. "Same person, new card please" + refresh token\n//POST /token, grant_type=refresh_token//
+KC --> APP : 19. new access token (+ a new refresh token)\n//no password, no page change//
+note right of KC
+  The guard can say **no** here: user disabled, session ended (logout elsewhere),
+  or the refresh token too old. Then the app must send the user to the login page again.
+  That's how a disabled user is locked out within ~5 minutes even though the door never asks the guard.
+end note
+
+== Logging out (WAL-0.5 frontend) ==
+
+B -> APP : 20. clicks "Log out"
+APP -> APP : 21. forget the tokens\n//(sessionStorage cleared)//
+APP -> KC : 22. browser goes to the guard: "end this person's session"\n//GET /logout?id_token_hint=...&post_logout_redirect_uri=http://localhost:5173/\n(end_session_endpoint)//
+KC --> B : 23. session ended, back to the app (logged out)
+note right of KC
+  **Why go to the guard at all?** The guard keeps his own **session cookie** (SSO).
+  Only clearing the app's tokens = the next "Log in" click gets a new card **without a password**,
+  because the guard still remembers you. On a shared computer that's a real hole.
+  **Keycloak setting needed:** "Valid post logout redirect URIs" = //+// (same as the redirect URIs).
+  Missing -> logout ends on a Keycloak error page (we hit this in WAL-0.5).
+  **Not solved by logout:** an access token already copied somewhere stays valid until //exp//
+  (max 5 minutes). That's one reason the card is short-lived.
+end note
+
 == Testing the door (Spring Boot API) without the guard (Keycloak) ==
 
 note over API
@@ -317,11 +349,13 @@ note over API
 end note
 
 note over B, T
-  **Remember in 4 lines**
+  **Remember in 6 lines**
   1. The password only goes to the guard (Keycloak). Never to the app, never to the API.
   2. The juice goes at the start, the apple at the end. No apple, no card (PKCE).
   3. The door checks the card's stamp, maker and date by itself (public keys downloaded once).
   4. Setup is saved in git without secrets. A fresh Keycloak rebuilds it and makes its own stamp.
+  5. Short card + refresh token at the guard desk = no password every 5 min, and a disabled user is out within ~5 min.
+  6. Logout goes through the guard (Keycloak), or the guard's session logs you straight back in.
 end note
 
 @enduml
