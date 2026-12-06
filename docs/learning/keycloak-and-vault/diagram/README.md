@@ -16,5 +16,6 @@ Read the folders in number order. Open a `.puml` in IntelliJ (PlantUML plugin) t
 | | `spring-security-layers.puml` | Every layer from Tomcat to the controller, and who configures each one. |
 | | `bearer-auth-classes.puml` | Class diagram: interfaces vs implementations (`AuthenticationManager` -> `ProviderManager` ...). |
 | `5-testing/` | `test-card-printer.puml` | Testing without Keycloak: test RSA key, `JwtEncoder`, test `JwtDecoder` + validators, which test proves what. |
+| `6-swagger/` | `swagger-login.puml` | Swagger UI login: OpenAPI security scheme, springdoc PKCE config, client `thoupay-swagger`, Keycloak CORS gotcha. |
 
 New security or Keycloak diagrams go into the matching folder (or a new numbered one), and get a row here.

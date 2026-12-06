@@ -1,0 +1,68 @@
+@startuml swagger-login
+title Swagger UI login with Keycloak (Authorization Code + PKCE, client thoupay-swagger) (WAL-0.5)
+
+skinparam shadowing false
+skinparam defaultFontSize 13
+skinparam noteBackgroundColor #FFFBE6
+skinparam noteBorderColor #C9A227
+
+actor "Developer" as DEV
+participant "Browser\n(Swagger UI page)\nlocalhost:8080/swagger-ui" as UI
+box "Spring Boot API  localhost:8080" #F5F5F5
+  participant "springdoc\n/v3/api-docs" as DOCS
+  participant "BearerTokenAuthenticationFilter\n(JWT check)" as JWT
+  participant "MeController" as CTRL
+end box
+participant "Keycloak\nlocalhost:8000\nrealm thoupay" as KC
+
+note over UI, KC
+  **3 pieces to build**
+  | **1. OpenAPI security scheme** | type //oauth2//, flow //authorizationCode//, authorizationUrl + tokenUrl of realm //thoupay// | Swagger UI shows the **Authorize** button |
+  | **2. springdoc Swagger UI config** | //springdoc.swagger-ui.oauth.client-id: thoupay-swagger// + //use-pkce-with-authorization-code-grant: true// | Swagger UI knows which client and uses PKCE |
+  | **3. Keycloak client** //thoupay-swagger// | public, standard flow only, PKCE S256, redirect URI //http://localhost:8080/swagger-ui/oauth2-redirect.html//, web origin //http://localhost:8080// | Keycloak accepts the login; made by hand, then re-exported |
+end note
+
+== 1. Load the docs ==
+DEV -> UI : open http://localhost:8080/swagger-ui
+UI -> DOCS : GET /v3/api-docs (public path, no JWT token)
+DOCS --> UI : OpenAPI JSON\n//components.securitySchemes.keycloak// = oauth2 authorizationCode\n(authorizationUrl, tokenUrl)
+UI --> DEV : endpoint list + **Authorize** button
+
+== 2. Log in (same PKCE flow as the frontend) ==
+DEV -> UI : click Authorize -> Authorize
+UI -> UI : create //code_verifier// (random)\n//code_challenge// = SHA-256(code_verifier)
+UI -> KC : redirect: GET /realms/thoupay/protocol/openid-connect/auth\n?client_id=thoupay-swagger&response_type=code\n&redirect_uri=http://localhost:8080/swagger-ui/oauth2-redirect.html\n&code_challenge=...&code_challenge_method=S256
+KC --> DEV : Keycloak login page
+DEV -> KC : customer / customer-local
+KC --> UI : redirect to /swagger-ui/oauth2-redirect.html?code=...
+UI -> KC : POST /realms/thoupay/protocol/openid-connect/token\ncode + code_verifier + client_id=thoupay-swagger
+note right of KC
+  **CORS gotcha (Keycloak side):**
+  this POST goes from origin //localhost:8080// to //localhost:8000//.
+  Keycloak answers with CORS headers only if the client's
+  **Web origins** contains //http://localhost:8080//.
+  Missing -> "blocked by CORS policy" in the console.
+  (Our API's CORS config is NOT involved here.)
+end note
+KC --> UI : access token (JWT, iss = http://localhost:8000/realms/thoupay)
+
+== 3. Try it out ==
+DEV -> UI : GET /api/v1/me -> Try it out -> Execute
+UI -> JWT : GET /api/v1/me\nAuthorization: Bearer <JWT token>
+note right of UI
+  Swagger UI and the API are both on //localhost:8080//
+  = **same origin** -> no preflight, no CORS.
+end note
+JWT -> JWT : signature (Keycloak's JWKS), iss, exp OK
+JWT -> CTRL : authenticated
+CTRL --> UI : 200 { sub, username: "customer", roles: ["CUSTOMER"] }
+
+note over UI, KC
+  **Why its own client** //thoupay-swagger// (design answer B): its own redirect URI (8080) and web origin;
+  can be switched off in production (with //springdoc.api-docs.enabled=false//) without touching the customer app.
+  **authorizationUrl must be the browser address** (//localhost:8000//), not the in-container //keycloak:8080//:
+  the browser follows it. Build it from the issuer URI (same value as //AUTH_ISSUER_URI//).
+  **Test (AC):** //GET /v3/api-docs// -> //$.components.securitySchemes// exists (red first).
+end note
+
+@enduml
