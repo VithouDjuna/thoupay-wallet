@@ -1,5 +1,5 @@
 @startuml resource-server-flow
-title Inside the door (Spring Boot API): what the oauth2-resource-server starter adds (WAL-0.5)
+title Inside the Spring Boot API: what the oauth2-resource-server starter does with each request (WAL-0.5)
 
 skinparam shadowing false
 skinparam defaultFontSize 13
@@ -9,78 +9,78 @@ skinparam activityBackgroundColor #FFFFFF
 skinparam activityBorderColor #555555
 
 note
-  **The 3 players, with their OAuth2 names**
-  | **story** | **real name** | **OAuth2 name** | **job** |
-  | guard | Keycloak | authorization server | hands out cards |
-  | helper | customer / admin web app | client | asks for cards |
-  | door | Spring Boot API | **resource server** | holds the wallets, checks cards |
+  **The 3 parts of an OAuth2 login, with their official names**
+  | **ThouPay** | **OAuth2 name** | **job** |
+  | Keycloak | **authorization server** | checks the password, creates and signs access tokens |
+  | customer / admin web app | **client** | gets a token from Keycloak, sends it to the API |
+  | Spring Boot API | **resource server** | owns the data (wallets), accepts only valid tokens |
 
   **One line in build.gradle:** //implementation 'org.springframework.boot:spring-boot-starter-oauth2-resource-server'//
-  A **starter** = a bundle of libraries that work together. This one = "the kit for being the door".
-  It brings: Spring Security (a guard in front of every controller), a **card reader** and a **card checker**.
-  **Without it:** nobody checks cards, anyone can call anything.
-  **Side effect:** once added, **every path is locked** by default (default deny) -> old tests may get 401.
+  A **starter** = a set of libraries that work together. This one makes the API a resource server.
+  It brings: Spring Security (filters that run before every controller), a filter that **reads** the token
+  from the request, and a //JwtDecoder// that **verifies** it.
+  **Without it:** nothing checks tokens, anyone can call any endpoint.
+  **Side effect:** once added, **every path requires authentication** by default (default deny) -> old tests may get 401.
 end note
 
 start
-:A request arrives at the door
+:A request arrives
 //e.g. GET /api/v1/me//;
 
 partition "Spring Security (runs BEFORE any controller)" {
-  if (Is the path on the open list?\n///actuator/health/~*~*, /swagger-ui/~*~*, /v3/api-docs/~*~*//) then (yes)
-    :Let it through, no card needed
-    //(k8s probes, Swagger page)//;
+  if (Is the path public?\n///actuator/health/~*~*, /swagger-ui/~*~*, /v3/api-docs/~*~*, /swagger-ui.html//) then (yes)
+    :Let it through, no token needed
+    //(Kubernetes probes, Swagger UI)//;
   else (no)
-    :**Card reader**
-    takes the card from the header
+    :**Read the token** from the header
     //Authorization: Bearer <JWT>//
     //(BearerTokenAuthenticationFilter)//;
-    if (Is there a card?) then (no)
+    if (Is there a token?) then (no)
       :**401** problem+json
-      //"Authentication required"//
-      //(our AuthenticationEntryPoint)//; <<#FFDDDD>>
+      //"Authentication is required..."//
+      //(AuthProblemDetailHandler, as AuthenticationEntryPoint)//; <<#FFDDDD>>
       stop
     else (yes)
     endif
-    :**Card checker** //(JwtDecoder)//
-    uses the guard's public keys
+    :**Verify the token** //(JwtDecoder)//
+    with Keycloak's public keys
     //(downloaded once from jwk-set-uri, then cached)//;
-    if (Real stamp? //(signature)//\nOur guard? //(iss = issuer-uri)//\nStill good? //(exp, 60 s grace)//) then (any check fails)
+    if (Signature valid?\nIssuer //iss// = issuer-uri?\nNot expired? //(exp, 60 s grace)//) then (any check fails)
       :**401** problem+json
       general message to the caller,
-      exact reason in the server log; <<#FFDDDD>>
+      exact reason in the server log (DEBUG); <<#FFDDDD>>
       stop
     else (all OK)
     endif
-    :**Role mapper** //(our converter, we write it)//
+    :**Map roles** //(KeycloakJwtAuthenticationConverter, our code)//
     reads //realm_access.roles//
     keeps only our 5 roles -> //ROLE_CUSTOMER//...
     nothing found -> //[]// + WARN, never null;
-    if (Does this endpoint need a role\nthe card doesn't have?\n//e.g. hasRole('OPS_ADMIN')//) then (yes)
+    if (Does this endpoint need a role\nthe user doesn't have?\n//e.g. /api/v1/admin/~*~* needs OPS_ADMIN//) then (yes)
       :**403** problem+json
-      //"Access denied"//
-      //(our AccessDeniedHandler)//; <<#FFDDDD>>
+      //"You are not allowed..."//
+      //(AuthProblemDetailHandler, as AccessDeniedHandler)//; <<#FFDDDD>>
       stop
     else (no)
     endif
   endif
 }
 
-partition "Your code (Spring MVC)" {
+partition "Our code (Spring MVC)" {
   :Controller runs
   //GET /api/v1/me//
-  answers **200 OK** with sub, username, roles; <<#DDFFDD>>
+  returns **200 OK** with sub, username, roles; <<#DDFFDD>>
   note right
   **Who builds what**
   | **piece** | **from** |
-  | card reader, card checker | the starter (free) |
-  | open-paths list, stateless, CSRF off | our security config |
-  | role mapper | **we write it** (allow-list) |
-  | 401 / 403 problem+json | **we write them** (entry point + handler) |
+  | read token, verify token | the starter |
+  | public paths, stateless, CSRF off, CORS | our security config (//*Customizer// classes) |
+  | role mapping (allow-list) | **our** //KeycloakJwtAuthenticationConverter// |
+  | 401 / 403 problem+json | **our** //AuthProblemDetailHandler// |
   | issuer-uri, jwk-set-uri | application.yml (env vars) |
 
-  **Remember:** the guard (Keycloak) is NOT called on each request.
-  The door checks every card by itself with the cached public keys.
+  **Remember:** Keycloak is NOT called on each request.
+  The API verifies every token by itself with the cached public keys.
   end note
 }
 stop

@@ -91,16 +91,17 @@ package "4 - Decoding + validation" #EEF5FF {
 
 package "5 - Claims -> authorities" #FFF5EE {
   interface "Converter<Jwt, AbstractAuthenticationToken>" as AuthConverter
-  class JwtAuthenticationConverter {
+  class JwtAuthenticationConverter <<default, not used>> {
     - jwtGrantedAuthoritiesConverter
   }
   interface "Converter<Jwt, Collection<GrantedAuthority>>" as AuthoritiesConverter
-  class JwtGrantedAuthoritiesConverter <<default>> {
+  class JwtGrantedAuthoritiesConverter <<default, not used>> {
     reads "scope" -> SCOPE_...
   }
-  class "YourRoleConverter" as YourConv <<you write it>> #FFE8CC {
+  class KeycloakJwtAuthenticationConverter <<ours>> #FFE8CC {
     reads realm_access.roles
-    allow-list -> ROLE_...
+    allow-list (Role enum) -> ROLE_...
+    returns JwtAuthenticationToken
   }
 }
 
@@ -116,6 +117,11 @@ package "6 - Error responses" #FFEEEE {
   }
   class BearerTokenAccessDeniedHandler {
     403 + WWW-Authenticate: Bearer
+  }
+  class AuthProblemDetailHandler <<ours>> #FFE8CC {
+    calls the Bearer class first (header)
+    then writes problem+json body
+    logs the exact reason (DEBUG)
   }
 }
 
@@ -143,10 +149,14 @@ Validator <|.. DelegatingOAuth2TokenValidator
 Validator <|.. JwtTimestampValidator
 Validator <|.. JwtIssuerValidator
 AuthConverter <|.. JwtAuthenticationConverter
+AuthConverter <|.. KeycloakJwtAuthenticationConverter
 AuthoritiesConverter <|.. JwtGrantedAuthoritiesConverter
-AuthoritiesConverter <|.. YourConv
 AuthenticationEntryPoint <|.. BearerTokenAuthenticationEntryPoint
 AccessDeniedHandler <|.. BearerTokenAccessDeniedHandler
+AuthenticationEntryPoint <|.. AuthProblemDetailHandler
+AccessDeniedHandler <|.. AuthProblemDetailHandler
+AuthProblemDetailHandler --> BearerTokenAuthenticationEntryPoint : delegates (keeps WWW-Authenticate)
+AuthProblemDetailHandler --> BearerTokenAccessDeniedHandler : delegates
 SecurityContext <|.. SecurityContextImpl
 
 ' uses / has
@@ -158,12 +168,14 @@ NimbusJwtDecoder --> Validator : 5. validate(jwt)
 DelegatingOAuth2TokenValidator o-- JwtTimestampValidator
 DelegatingOAuth2TokenValidator o-- JwtIssuerValidator
 JwtAuthenticationProvider --> AuthConverter : 6. convert(jwt)
-JwtAuthenticationConverter --> AuthoritiesConverter : 7. authorities
+JwtAuthenticationConverter --> AuthoritiesConverter : (default only) authorities
+KeycloakJwtAuthenticationConverter ..> JwtAuthenticationToken : 7. builds
 JwtAuthenticationProvider ..> JwtAuthenticationToken : 8. returns
 BearerTokenAuthenticationFilter --> SecurityContextHolder : 9. store result
 SecurityContextHolder --> SecurityContext
 SecurityContext --> Authentication
 BearerTokenAuthenticationFilter --> AuthenticationEntryPoint : invalid JWT -> 401
+JwtAuthenticationProvider ..> KeycloakJwtAuthenticationConverter : uses (set in\nOAuth2ResourceServerCustomizer)
 
 note as N1
   **How to read**
@@ -180,9 +192,10 @@ note as N1
   | //ProviderManager// + //JwtAuthenticationProvider// | created by //oauth2ResourceServer(jwt)// in your chain |
   | //NimbusJwtDecoder// | yml (app) / //JwtTestConfiguration// (tests) |
   | //DelegatingOAuth2TokenValidator// | //JwtValidators.createDefaultWithIssuer(issuer)// |
-  | //JwtGrantedAuthoritiesConverter// | default; reads //scope//, so it never sees CUSTOMER |
-  | **YourRoleConverter** | **you**, next steps (replaces the default) |
-  | //BearerToken...EntryPoint// / //...AccessDeniedHandler// | default now; **yours** later (problem+json) |
+  | //JwtAuthenticationConverter// + //JwtGrantedAuthoritiesConverter// | Spring's default; reads //scope//, so it never sees CUSTOMER. **Not used** by us |
+  | **//KeycloakJwtAuthenticationConverter//** | **us**: replaces the whole default converter (//jwtAuthenticationConverter(...)//) |
+  | **//AuthProblemDetailHandler//** | **us**: entry point (401) + access denied handler (403), problem+json body |
+  | //BearerToken...EntryPoint// / //...AccessDeniedHandler// | Spring's; our handler calls them first so the //WWW-Authenticate// header stays (RFC 9110 requires it on 401) |
 end note
 
 @enduml

@@ -17,13 +17,13 @@ participant "Keycloak\nlocalhost:8000\nrealm thoupay" as KC
 
 note over UI, KC
   **3 pieces to build**
-  | **1. OpenAPI security scheme** | type //oauth2//, flow //authorizationCode//, authorizationUrl + tokenUrl of realm //thoupay// | Swagger UI shows the **Authorize** button |
-  | **2. springdoc Swagger UI config** | //springdoc.swagger-ui.oauth.client-id: thoupay-swagger// + //use-pkce-with-authorization-code-grant: true// | Swagger UI knows which client and uses PKCE |
-  | **3. Keycloak client** //thoupay-swagger// | public, standard flow only, PKCE S256, redirect URI //http://localhost:8080/swagger-ui/oauth2-redirect.html//, web origin //http://localhost:8080// | Keycloak accepts the login; made by hand, then re-exported |
+  | **1. OpenAPI security scheme** | //@SecurityScheme// in //OpenApiConfiguration//: type //oauth2//, flow //authorizationCode//, URLs from //app.auth.authorization-url// / //app.auth.token-url// | Swagger UI shows the **Authorize** button |
+  | **2. springdoc Swagger UI config** | //springdoc.swagger-ui.oauth.client-id: ${AUTH_SWAGGER_CLIENT_ID:thoupay-swagger}// + //use-pkce-with-authorization-code-grant: true// | Swagger UI knows which client and uses PKCE |
+  | **3. Keycloak client** //thoupay-swagger// | public, standard flow only, PKCE S256, redirect URI //http:~//localhost:8080/swagger-ui/oauth2-redirect.html//, web origin //http:~//localhost:8080// | Keycloak accepts the login; made by hand, then re-exported |
 end note
 
 == 1. Load the docs ==
-DEV -> UI : open http://localhost:8080/swagger-ui
+DEV -> UI : open http:~//localhost:8080/swagger-ui
 UI -> DOCS : GET /v3/api-docs (public path, no JWT token)
 DOCS --> UI : OpenAPI JSON\n//components.securitySchemes.keycloak// = oauth2 authorizationCode\n(authorizationUrl, tokenUrl)
 UI --> DEV : endpoint list + **Authorize** button
@@ -31,7 +31,7 @@ UI --> DEV : endpoint list + **Authorize** button
 == 2. Log in (same PKCE flow as the frontend) ==
 DEV -> UI : click Authorize -> Authorize
 UI -> UI : create //code_verifier// (random)\n//code_challenge// = SHA-256(code_verifier)
-UI -> KC : redirect: GET /realms/thoupay/protocol/openid-connect/auth\n?client_id=thoupay-swagger&response_type=code\n&redirect_uri=http://localhost:8080/swagger-ui/oauth2-redirect.html\n&code_challenge=...&code_challenge_method=S256
+UI -> KC : redirect: GET /realms/thoupay/protocol/openid-connect/auth\n?client_id=thoupay-swagger&response_type=code\n&redirect_uri=http:~//localhost:8080/swagger-ui/oauth2-redirect.html\n&code_challenge=...&code_challenge_method=S256
 KC --> DEV : Keycloak login page
 DEV -> KC : customer / customer-local
 KC --> UI : redirect to /swagger-ui/oauth2-redirect.html?code=...
@@ -40,11 +40,11 @@ note right of KC
   **CORS gotcha (Keycloak side):**
   this POST goes from origin //localhost:8080// to //localhost:8000//.
   Keycloak answers with CORS headers only if the client's
-  **Web origins** contains //http://localhost:8080//.
+  **Web origins** contains //http:~//localhost:8080//.
   Missing -> "blocked by CORS policy" in the console.
   (Our API's CORS config is NOT involved here.)
 end note
-KC --> UI : access token (JWT, iss = http://localhost:8000/realms/thoupay)
+KC --> UI : access token (JWT, iss = http:~//localhost:8000/realms/thoupay)
 
 == 3. Try it out ==
 DEV -> UI : GET /api/v1/me -> Try it out -> Execute
@@ -60,9 +60,10 @@ CTRL --> UI : 200 { sub, username: "customer", roles: ["CUSTOMER"] }
 note over UI, KC
   **Why its own client** //thoupay-swagger// (design answer B): its own redirect URI (8080) and web origin;
   can be switched off in production (with //springdoc.api-docs.enabled=false//) without touching the customer app.
-  **authorizationUrl must be the browser address** (//localhost:8000//), not the in-container //keycloak:8080//:
-  the browser follows it. Build it from the issuer URI (same value as //AUTH_ISSUER_URI//).
-  **Test (AC):** //GET /v3/api-docs// -> //$.components.securitySchemes// exists (red first).
+  **authorizationUrl and tokenUrl must be browser addresses** (//localhost:8000//), not the in-container //keycloak:8080//:
+  the browser calls both. So they are built from //issuer-uri// (+ ///protocol/openid-connect/auth// and ///token//).
+  **Not** //jwk-set-uri//: that one is the API's internal address and must stay separate (design Q1).
+  **Test:** //testApiDocs//: //GET /v3/api-docs// -> //authorizationUrl// ends with ///protocol/openid-connect/auth// (seen red with a broken key).
 end note
 
 @enduml

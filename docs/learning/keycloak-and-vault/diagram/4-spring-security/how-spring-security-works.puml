@@ -40,15 +40,18 @@ CATCH -> RULES : next filter
 RULES -> RULES : path is not permitAll\n-> rule //authenticated()//\n-> anonymous -> **denied**
 RULES --> CATCH : throws //AccessDeniedException//
 CATCH -> CATCH : is the user anonymous? -> **yes**
-CATCH --> TOM : //AuthenticationEntryPoint//\n(//BearerTokenAuthenticationEntryPoint//)\n-> <color:red>**401**</color> + //WWW-Authenticate: Bearer//
+CATCH --> TOM : //AuthenticationEntryPoint//\n(our //AuthProblemDetailHandler//)\n-> <color:red>**401**</color> problem+json + //WWW-Authenticate: Bearer//
 note right of CATCH
   | **user** | **ExceptionTranslationFilter calls** | **status** |
   | anonymous (no token) | //AuthenticationEntryPoint// | **401** |
   | authenticated, missing role | //AccessDeniedHandler// | **403** |
 
-  **Why you got 403 before:** without //oauth2ResourceServer(...)// there was no
-  bearer entry point, so Spring used the default //Http403ForbiddenEntryPoint//.
-  **Later step:** our own entry point + handler -> problem+json body.
+  Both are our //AuthProblemDetailHandler//: it calls Spring's
+  //BearerToken...// class first (sets //WWW-Authenticate//), then writes a problem+json body.
+
+  **Seen during WAL-0.5:** without //oauth2ResourceServer(...)// there is no
+  bearer entry point, so Spring falls back to //Http403ForbiddenEntryPoint//
+  -> **403** even without a token. A missing login method looks like "forbidden".
 end note
 note over MVC
   Not reached.
@@ -67,7 +70,7 @@ note right of AM
   In tests: your test //JwtDecoder// bean (test key + validators).
   In the app: the //JwtDecoder// built from //application.yml//.
 end note
-AM -> AM : claims -> //JwtAuthenticationToken//\n(authorities: the role converter goes here, later step)
+AM -> AM : claims -> //JwtAuthenticationToken//\n(//KeycloakJwtAuthenticationConverter//:\n//realm_access.roles// -> //ROLE_...//)
 AM --> READ : //Authentication//
 READ -> SCH : store the //Authentication//
 note right of SCH

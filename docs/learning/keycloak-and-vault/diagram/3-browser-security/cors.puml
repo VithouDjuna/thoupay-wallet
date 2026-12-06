@@ -60,7 +60,8 @@ BR --> EVIL : <color:red>**blocked by CORS policy**</color>
 note right of BR
   CORS protects the **user**: evil.com can't read
   their data through their browser.
-  (evil.com also has no JWT token: it lives in our frontend's memory.)
+  (evil.com also has no JWT token: it is in our frontend's sessionStorage,
+  which other origins can't read.)
 
   **Why never //*// (allow every origin)?**
   Then any website could call the API through the user's browser
@@ -83,7 +84,7 @@ note over APP, CURL
   | **allowed origins** | //http:~//localhost:5173//, //http:~//localhost:5174// | from env var //APP_CORS_ALLOWED_ORIGINS//; production = real frontend domains |
   | **allowed headers** | //Authorization//, //Content-Type//, //Idempotency-Key// | JWT token in //Authorization//; //Idempotency-Key// for money calls (D33) |
   | **allowed methods** | //GET//, //POST//, //PUT//, //PATCH//, //DELETE// | |
-  | **where** | //http.cors(...)// + //UrlBasedCorsConfigurationSource// for ///**// | so //CorsFilter// answers the preflight before the JWT check |
+  | **where** | //http.cors(...)// + //UrlBasedCorsConfigurationSource// for ///api/~*~*// (//CorsHttpSecurityCustomizer//) | so //CorsFilter// answers the preflight before the JWT check |
   **Never** //*//. A new frontend origin (new port or domain) = add it to the env var, or its calls fail in the browser.
 
   **Remember:** the browser asks "may this origin read your response?",
