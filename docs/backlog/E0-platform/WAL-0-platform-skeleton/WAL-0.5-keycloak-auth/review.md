@@ -1,5 +1,27 @@
 # WAL-0.5 review
 
+## Code review, round 1 (2026-12-06, PR #18, head `79a6367`)
+**Verdict:** 🔶 **Not yet.** CI green, AC 1–3 proven (each 401/403 test seen red once). Blocked by the empty PR body and two scope items.
+Strong points: delegate-not-replace for 401/403, literal `detail` asserted, `Bearer null` bug found, `isArray()` gap closed.
+
+### Must fix
+- PR #18 body is empty (no Refs, ACs, proof, Decisions); title `feature(WAl-0.5)`. → Do: self-check block + AC 3 Decision line; title `feat(WAL-0.5): …`. ✔ Proof: PR page shows it.
+- `AuthorizedHttpRequestsCustomizer.java:10`: public paths have no test (design Must fix). If health is ever dropped from the list, k8s probes get 401 → pods never ready. → Do: test `/actuator/health/liveness` with no token → 200. ✔ Proof: remove the path → red → put back.
+- Scope: no CORS config (design Q3: only 5173/5174 from an env var, never `*`). The frontend can't call `/me` without it. → Do: `CorsConfigurationSource` from env var + `http.cors(...)`. ✔ Proof: test preflight `OPTIONS /api/v1/me` with `Origin: http://localhost:5173` → allowed; `Origin: http://evil.com` → 403.
+- Scope: OpenAPI has no bearer scheme; Swagger UI can't log in (`thoupay-swagger` client, design answer B). → Do: `SecurityScheme` + springdoc OAuth2 PKCE config; create + re-export the client. ✔ Proof: `/v3/api-docs` has `securitySchemes`; Swagger "Authorize" → login → `/me` 200.
+
+### Should fix
+- `application.yml:46`: DEBUG level is set for `ProblemDetailAuthenticationEntryPoint`, which no longer exists (now `AuthProblemDetailHandler`) → the 401/403 reason is never logged. → Do: point it at the new class, or `identity.security`. ✔ Proof: a 401 by curl shows "Authentication failed: …" in the console.
+- `OAuth2ResourceServerCustomizer.java:17`: `new KeycloakJwtAuthenticationConverter()` while the class is a `@Component` (line 23) → two instances, the bean is unused. → Do: inject it, or drop `@Component`. ✔ Proof: one instance (constructor injection compiles).
+- `ApiEndpointTest`: no wrong-issuer test (the design's main edge case, proved only by hand). → Do: right key, `iss` = other realm → 401 via `expectUnauthorized`. ✔ Proof: seen red with the right issuer.
+
+### Nits
+- `JwtParameters.ROLE_PREFIX` and `Role.getGrantAuthority()` both hold `"ROLE_"` → use one.
+- `MeRecord` → `MeResponse`; `JwtEncryptionGenerator` → `JwtSigningKeys` (signing ≠ encryption); test helpers into `support/`.
+- `AuthProblemDetailHandler`: `public` class/methods can be package-private; `JsonMapper.shared()` → inject Spring's `JsonMapper`.
+- `@EnableWebSecurity` not needed in Boot; `jakarta.annotation.Nonnull` → `org.jspecify.annotations.NonNull`.
+- DisplayNames: "testMeApiWithForeignSignature", several identical "assert status 401/200" → say the case.
+
 ## Design review, round 1 (2026-12-05)
 **Verdict:** ✅ **Approved 2026-12-05, round 1.** Strong design (issuer split, allow-list roles, real token checks in tests).
 Must fix + all Should fix answered in the same chat (see "Answered in chat"). Code can start.
