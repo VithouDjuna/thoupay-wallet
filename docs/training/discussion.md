@@ -10,7 +10,11 @@
   4 API issues (`*/*` content type, optional fields, 401/403 undocumented, `MeRecord` name). Post-logout redirect `+` on both web clients.
   Developer clicked through both apps: login + logout work.
 - Open: developer's `customer` password ≠ `customer-local` (ask); their uncommitted `KeycloakJwtAuthenticationConverter.java` edit sits on this branch.
-- **Next (start here):** developer pushes `feature/WAL-0.5-frontend`, opens the PR, reviews Claude's code; merge closes WAL-0.5.
+- PR #19 open (`4cdb22f`, developer squashed Claude's commits into one, content identical), body pasted, CI green.
+  First push went to `main` (Claude's branch tracked `origin/main`) → blocked by branch protection; upstream unset, memory saved.
+  Developer **postponed reviewing PR #19** ("when I'm available I'll check it and ask"). Don't merge unreviewed; when they come back,
+  suggested review points: sessionStorage vs D32, admin role check = UI hint, `get-token.sh` secrets/cookie cleanup, agree/push back on 4 API issues.
+- **Next (start here):** ask if they want to review PR #19 now; merge closes WAL-0.5.
   Then WAL-0.6 logging (ELK). API issues from `frontend.md` go into the next backend PR touching `identity`.
 
 ## 2026-12-06 evening: WAL-0.5 fixes for code review round 1, pushed
