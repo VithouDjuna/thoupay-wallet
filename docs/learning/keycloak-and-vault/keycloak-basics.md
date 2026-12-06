@@ -206,7 +206,7 @@ API          9.  Checks the token (Part 8). Valid → 200 with Alice's data     
 Why so many steps?
 - **Step 4:** the password only ever goes to Keycloak. Your React app and your API never see it.
 - **Step 5:** the code travels in the URL, where it could leak (browser history, logs). That's why it's not the token itself, and only works once.
-- **Step 7, PKCE:** a stolen code is useless without the `code_verifier`, which never travels in the URL. Keycloak hashes it and compares the result with the saved `code_challenge`. Picture it: `diagram/2-pkce/pkce-cheatsheet.puml`.
+- **Step 7, PKCE:** a stolen code is useless without the `code_verifier`, which never travels in the URL. Keycloak hashes it and compares the result with the saved `code_challenge`. Picture it: `diagram/2-pkce/pkce-verifier-challenge.puml`.
 
 ---
 

@@ -5,8 +5,7 @@ Read the folders in number order. Open a `.puml` in IntelliJ (PlantUML plugin) t
 | Folder | Diagram | What it answers |
 |---|---|---|
 | `1-login-story/` | `login-pkce.puml` | The whole login story, start to end. Links to the detailed diagrams below. |
-| `2-pkce/` | `pkce-cheatsheet.puml` | PKCE on one page: verifier, challenge, why hashing. |
-| | `pkce-verifier-challenge.puml` | How the code_verifier and code_challenge are made and checked. |
+| `2-pkce/` | `pkce-verifier-challenge.puml` | How the code_verifier and code_challenge are made and checked. |
 | | `pkce-attack-without-vs-with.puml` | A stolen authorization code: the attack without PKCE vs with PKCE. |
 | `3-browser-security/` | `cors.puml` | CORS: preflight, why evil.com is blocked, why curl ignores it. |
 | | `stateless-and-csrf.puml` | Why no session (stateless) and why CSRF protection is off. |

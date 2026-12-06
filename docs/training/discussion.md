@@ -16,9 +16,9 @@
 - Claude slip: a docs commit picked up staged code once; undone with `reset --soft` (always commit docs with `-- <path>`).
 - Hold nits for code review: `JwtEncryptionGenerator` name (signing ≠ encryption), helpers in root test package, `JsonMapper.shared()` vs
   injected mapper, DisplayNames ("testMeApiWithForeignSignature", duplicate "assert status 401/200"), earlier nits below.
-- **Next (start here):** developer commits AC 1 (`feat(WAL-0.5): ...`), then **AC 2**: OPS_ADMIN-only endpoint, CUSTOMER → 403
+- **Next (start here):** AC 1 committed by developer (`9c9b623`, also carries the cheatsheet deletion). Now **AC 2**: OPS_ADMIN-only endpoint, CUSTOMER → 403
   `problem+json` (own `AccessDeniedHandler`, same pattern), then AC 3 (PR line why no real Keycloak in tests).
-- Open question: staged deletion of `diagram/2-pkce/pkce-cheatsheet.puml` (README + keycloak-basics.md still link it). Ask before committing.
+- `pkce-cheatsheet.puml` deleted on purpose by the developer; links now point to `pkce-verifier-challenge.puml`.
 
 ## 2026-12-05 update
 - Step 1 (Keycloak DB user) ✅ committed `2259d18` + runbook row `320e20a`.
