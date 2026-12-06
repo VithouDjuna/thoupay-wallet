@@ -22,14 +22,19 @@ Backend and infra: developer. Frontend: Claude.
 > Claude reads this at the start of every session. Chat history does not carry over between sessions,
 > so this file and `discussion.md` are the only memory that does.
 
-**Last updated:** 2026-12-03 (WAL-0.4 ✅ merged `a11f0ee`, approved in 1 round. Today: reasoned `vault` out of readiness (outage → alert on-call, not block users), wrote the Decision in their own words, removed the obsolete test flag, made the Vault test prove its source (seen red). Watch: forgot to rebuild again; IntelliJ `build` ≠ `clean build`; "build successful" without pasting. Next: WAL-0.5 Keycloak. Story target Sun 2026-12-06 will likely slip.)
+**Last updated:** 2026-12-06 (WAL-0.5 backend ✅ merged `61c7d64` (PR #18), approved in round 2. Ticket stays open until Claude's frontend + runbook PR on `feature/WAL-0.5-frontend`. Story target 2026-12-06 slipped as expected.)
 
 ### Current sprint and ticket
 - **Sprint 0** discussion is closed. All decisions are in `docs/decisions/sprint-0-decisions.md`.
 - **Current ticket:** WAL-0, Platform skeleton (`docs/backlog/E0-platform/WAL-0-platform-skeleton/ticket.md`), given 2026-11-24.
   - Split into 7 sub-tickets (WAL-0.1 … WAL-0.7), each with its own design, review and PR (design step back since D31, 2026-11-26). Story target: Sun 2026-12-06.
-  - **Now:** WAL-0.5 Keycloak (started 2026-12-03). Step 1 in progress: Keycloak's own DB user `thoupay_auth_user` (done + proved by hand,
-    init script `02-create-auth-user.sh` written but not tested on an empty volume yet). Details in `discussion.md`.
+  - **Now:** WAL-0.5 last DoD items (Claude's part): frontend login + `/me` in both apps (no `frontend/` folder yet), `frontend.md`,
+    runbook section (token by curl, common 401 causes). Branch `feature/WAL-0.5-frontend`. Then WAL-0.6 logging (ELK).
+  - **WAL-0.5 backend ✅ merged 2026-12-06:** PR #18 squash-merged (`61c7d64`), approved in round 2 (round 1: empty PR body, missing CORS,
+    Swagger login, public-path test). Resource server, allow-list role mapping, `/me`, problem+json 401/403, CORS from env var, Swagger PKCE login,
+    Keycloak DB user + realm export. Good: every 401/403 test seen red, found `Bearer null` and `isArray()` gaps, held the issuer/jwk split after
+    a pushback. Still to watch: PR body empty until asked; Decisions name the why but not the cost; said "pushed" when it wasn't (ahead 11).
+    Follow-ups + nits in `WAL-0.5-keycloak-auth/review.md`.
   - **WAL-0.4 ✅ done 2026-12-03:** PR #17 squash-merged (`a11f0ee`), approved in 1 review round. Vault KV v2 secret, Spring Cloud Vault
     fail-fast, read-only app token via `vault-setup.sh`, health groups (liveness = state only; readiness = state + db), Testcontainers Vault test.
     Caught the planted liveness flaw and pushed back on Ops. Good: measured before picking numbers (Hikari 5 s, Vault 384M), debugged on their own.

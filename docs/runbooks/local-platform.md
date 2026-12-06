@@ -157,3 +157,57 @@ Every user also has `<username>@thoupay.local`, a first name and the last name `
 | Login error `Missing parameter: code_challenge_method` | The client forces PKCE (S256) and the app didn't send a challenge | Expected for anything not using PKCE. The web apps send it through `oidc-client-ts` |
 | Login error `Invalid parameter: redirect_uri` | The app's URL isn't in the client's "Valid redirect URIs" | Customer app = `http://localhost:5173/*`, admin app = `http://localhost:5174/*` |
 | Fresh volume, but realm `thoupay` is missing | The import folder wasn't mounted (empty folder) | `docker exec thoupay-auth ls /opt/keycloak/data/import` must show `thoupay-realm.json`. Run compose from `infra/compose` |
+| "Log out" in a web app ends on a Keycloak error page | The client has no "Valid post logout redirect URIs" | Set it to `+` (= same as the redirect URIs), then `export-realm.sh` |
+
+### Get a token from the command line
+
+Our clients have no password grant ("Direct access grants" is off on purpose), so `curl -d grant_type=password` won't work.
+The script does the same PKCE login as the web apps and prints only the access token:
+
+```bash
+TOKEN=$(bash infra/compose/keycloak/get-token.sh customer customer-local)
+curl -i -H "Authorization: Bearer $TOKEN" http://localhost:8080/api/v1/me
+```
+
+- `get-token.sh <user> <password>` → customer app client (`thoupay-customer-web`, origin `http://localhost:5173`)
+- Admin app client: add `thoupay-admin-web http://localhost:5174` after the password
+- `curl -i` → also print the status line and headers (you want to see `401` and `WWW-Authenticate` when it fails)
+- See what's inside a token: paste it into https://jwt.io only for **local** tokens, never a real one. Offline:
+  `echo "$TOKEN" | cut -d. -f2 | tr '_-' '/+' | base64 -d 2>/dev/null`
+  (`cut -d. -f2` = the middle part (claims), `tr` = base64url → base64; a missing `}` at the end is only missing padding)
+- The token lives 5 minutes. After that, run the script again.
+
+### API answers 401: usual causes
+
+The 401 body always says the same thing on purpose. The real reason is in the API log at DEBUG (`AuthProblemDetailHandler`,
+"Authentication failed: …"), and for a bad token also in the `WWW-Authenticate` response header (`error_description="…"`).
+With no token at all, the header has no reason, only `Bearer`.
+
+| Reason in the log / header | Cause | Fix |
+|---|---|---|
+| `Full authentication is required` | No `Authorization` header (or not `Bearer <token>`) | Send `Authorization: Bearer $TOKEN`. In the web apps: logged out, or the session tab was closed (tokens are in sessionStorage) |
+| `Jwt expired at …` | Token older than 5 minutes (+ 60 s clock grace) | Get a new token. If it happens with a fresh token, the clocks differ: compare `date -u` on the host with `docker exec thoupay-auth date -u` |
+| `The iss claim is not valid` | The token's `iss` isn't `AUTH_ISSUER_URI` (default `http://localhost:8000/realms/thoupay`). Usually: token from another realm, or Keycloak reached by another name (`127.0.0.1`, `keycloak:8080`) when the token was made | Get the token through `localhost:8000`. Keycloak's `KC_HOSTNAME` pins the name; the API's `AUTH_ISSUER_URI` must be the same string |
+| `Signed JWT rejected: Invalid signature` | The token was changed, or cut off when copying (a missing last character is enough) | Copy the whole token again (`echo ${#TOKEN}` shows its length) |
+| `Signed JWT rejected: Another algorithm expected, or no matching key(s) found` | The token was signed by a key the API doesn't know: other Keycloak, or the realm was re-created (new keys) and the API still has old keys | Get a new token. Still failing after a realm reset → restart the API (it caches the JWK set) |
+| `Couldn't retrieve remote JWK set` / connection refused | The API can't reach Keycloak at `AUTH_JWK_SET_URI` | Keycloak running? `curl http://localhost:8000/realms/thoupay/protocol/openid-connect/certs`. In Docker the API needs the internal name (`http://keycloak:8080/...`), not `localhost` |
+| Browser shows "Cannot reach the API" (no 401 at all) | Not a 401: CORS blocked the call, or the API is down | Browser console says "blocked by CORS policy" → the app's origin must be in `APP_CORS_ALLOWED_ORIGINS` (default 5173, 5174) |
+
+A **403** (not 401) means the token is fine but the role is missing (for example `CUSTOMER` on `/api/v1/admin/**`). Check the roles with `/api/v1/me`.
+
+## Web apps (frontend)
+
+Two React apps in `frontend/` (npm workspaces). Details: `docs/backlog/E0-platform/WAL-0-platform-skeleton/WAL-0.5-keycloak-auth/frontend.md`.
+
+```bash
+cd frontend
+npm install            # first time, or after package.json changed
+npm run dev:customer   # http://localhost:5173  (thoupay-customer-web)
+npm run dev:admin      # http://localhost:5174  (thoupay-admin-web)
+npm run gen:api        # API running on 8080 → regenerate the TypeScript types from /v3/api-docs
+```
+
+| What you see | Cause | Fix |
+|---|---|---|
+| `Port 5173 is already in use` and Vite stops | `strictPort` is on: Keycloak and CORS only accept 5173/5174, so another port would fail later anyway | Stop the other process on that port |
+| TypeScript errors after a backend change | The API contract changed and `schema.d.ts` is old (or new) | `npm run gen:api`, then fix what the compiler shows. That's the point: contract changes break the build, not the user |

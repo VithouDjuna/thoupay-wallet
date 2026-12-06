@@ -1,0 +1,7 @@
+node_modules/
+dist/
+*.local
+
+# The root .gitignore hides every .env* (secrets). These are public dev values (client id, URLs), so they are tracked.
+# Never put a secret in a VITE_ variable: Vite copies it into the JavaScript bundle that every browser downloads.
+!apps/*/.env.development
