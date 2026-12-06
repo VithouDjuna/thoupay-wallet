@@ -48,6 +48,8 @@ Must fix + all Should fix answered in the same chat (see "Answered in chat"). Co
 - ✅ Env var names: developer pushed back on `KEYCLOAK_*` ("we might change provider") → accepted as `AUTH_ISSUER_URI` / `AUTH_JWK_SET_URI`.
 
 ### Follow-ups (not blocking)
+- Found 2026-12-06 (wrong-issuer red check gave 200 for a token **without `exp`**): Spring checks `exp` only if present, so a never-expiring token
+  is accepted. Keycloak always sets `exp`; defence in depth = add `JwtClaimValidator` requiring `exp` + a test.
 - WAL-0.6: add `traceId` to the 401/403 `problem+json` body + log line.
 - Audience (`aud`) not checked: any token from realm `thoupay` is accepted, whatever client it was issued for. Later: audience mapper `thoupay-api` + validator.
 - Keycloak alert (Prometheus) together with the Vault alert.
