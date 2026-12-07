@@ -1,5 +1,5 @@
 @startuml 2-why-json-and-traceid
-title Page 2 of 3: why JSON, and why a traceId?
+title Page 2 of 9: why JSON, and why a traceId?
 
 skinparam shadowing false
 skinparam defaultFontSize 14

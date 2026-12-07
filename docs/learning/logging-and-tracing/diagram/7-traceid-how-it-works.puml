@@ -1,0 +1,93 @@
+@startuml 7-traceid-how-it-works
+title Page 7 of 9: how traceId gets into every log line (Micrometer Tracing, OpenTelemetry, MDC)
+
+skinparam shadowing false
+skinparam defaultFontSize 14
+skinparam noteBackgroundColor #FFFBE6
+skinparam noteBorderColor #C9A227
+skinparam sequenceGroupBorderColor #888888
+
+actor "Browser" as C
+participant "Tomcat thread\nhttp-nio-8080-exec-1" as T
+participant "ServerHttpObservationFilter\n(Spring, first filter)" as F
+participant "Micrometer Tracing\n+ OpenTelemetry bridge" as TR
+participant "MDC\n(map in a ThreadLocal)" as MDC
+participant "MeController\nlog.info(...)" as CTRL
+participant "Logback + ECS\nformatter" as LB
+
+C -> T : GET /api/v1/me\n(maybe header //traceparent: 00-4bf9...-00f0...-01//)
+T -> F
+F -> TR : start a **span** "http get /api/v1/me"
+alt request has a traceparent header
+  TR -> TR : reuse its traceId (caller's trace continues)
+else no header (normal browser call)
+  TR -> TR : new random traceId\n4bf92f3577b34da6a3ce929d0e0e4736 (32 hex)
+end
+TR -> TR : new spanId 00f067aa0ba902b7 (16 hex)
+TR -> MDC : put traceId, spanId
+F -> CTRL : continue the filter chain
+CTRL -> LB : log.info("Returning profile for user {}", 42)
+LB -> MDC : copy all MDC entries into the log event
+LB -> LB : write JSON line:\n{"message":"Returning profile for user 42",\n "traceId":"4bf92f35...", "spanId":"00f067aa...", ...}
+CTRL --> F : response
+F -> TR : end span
+TR -> MDC : remove traceId, spanId (thread goes back to the pool clean)
+F --> C : 200 OK
+
+note right of MDC
+  **MDC** (Mapped Diagnostic Context) = a small
+  key/value map that belongs to **one thread**
+  (a Java ""ThreadLocal""). Logback reads it for
+  every line, so ""log.info"" does not need the id
+  as a parameter.
+  ----
+  You can put your own keys too:
+  ""MDC.put("userId", "42")"" -> every following
+  line on this thread has ""userId: 42"".
+  Forget ""MDC.remove"" -> the **next** request on
+  this thread logs the **old** user id (thread pool!).
+end note
+
+note left of TR
+  **Micrometer Tracing** = Spring's tracing API
+  (like SLF4J, but for traces).
+  **OpenTelemetry (OTel) bridge** = the real engine
+  behind it that makes the ids. Ticket asks for this one.
+  Spring Boot connects both to Logback's MDC
+  automatically once the dependencies are there
+  (look up the exact starter for Boot 4.2:
+  docs "Tracing").
+  ----
+  **Trace** = the whole request (one traceId).
+  **Span** = one timed step inside it (one spanId):
+  HTTP request, DB query, call to Keycloak.
+end note
+
+note over C, T
+  **traceparent** = W3C standard header that carries the trace to the next service:
+  ""traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01""
+  ""version - traceId (32 hex) - parent spanId (16 hex) - flags (01 = sampled)""
+  Our API calls another service with a Spring ""RestClient"" built by Boot -> header added automatically -> same traceId there.
+end note
+
+== Where the traceId is missing (know these) ==
+
+note over T, LB #FFE6E6
+  **1. Lines outside a request** have no traceId: startup (""Started BackendApplication in 4.2 s""), ""@Scheduled"" jobs,
+  shutdown. No request = no span = empty MDC. Compare with the wording of AC 2 ("every log line ... traceId").
+  **2. Work handed to another thread** (""@Async"", ""CompletableFuture.supplyAsync"", own ""ExecutorService""):
+  MDC is a ThreadLocal -> the new thread has an **empty** MDC -> lines without traceId.
+  Fix: copy the context to the new thread (Spring ""ContextPropagatingTaskDecorator"" on the executor).
+  **3. Logs from Keycloak, Postgres, Vault**: other programs, they don't know our traceId.
+end note
+
+== Returning the traceId to the client (design Q2) ==
+
+note over C, LB
+  Response header: ""X-Trace-Id: 4bf92f3577b34da6a3ce929d0e0e4736"" (one small filter of ours reads the current traceId).
+  Error body (""problem+json"", your 401/403 handlers from WAL-0.5): ""{ "status": 401, "title": "Unauthorized", "traceId": "4bf92f35..." }""
+  User quotes the id to support -> support searches ""traceId : "4bf92f35..."""  in Kibana -> exact lines.
+  The id says nothing about the user (random hex) -> safe to show. Frontend must read the header: CORS needs ""Access-Control-Expose-Headers: X-Trace-Id"".
+end note
+
+@enduml

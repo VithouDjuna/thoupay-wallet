@@ -1,0 +1,87 @@
+@startuml 5-elasticsearch-inside
+title Page 5 of 9: inside Elasticsearch: document, index, mapping, inverted index, heap, disk
+
+skinparam shadowing false
+skinparam defaultFontSize 14
+skinparam rectangleBorderColor #555555
+skinparam noteBackgroundColor #FFFBE6
+skinparam noteBorderColor #C9A227
+skinparam arrowColor #333333
+top to bottom direction
+
+rectangle DOC #E8F8EC [
+**1. Document** = one log line, stored as one JSON object. Gets an ""_id"".
+""{ "@timestamp":"2026-12-07T10:15:30.123Z", "log.level":"ERROR", "message":"top-up failed",""
+""  "service.name":"thoupay-backend", "traceId":"4bf92f3577b34da6a3ce929d0e0e4736" }""
+----
+**2. Index** = a named group of documents (like a table). Example: ""logs-thoupay-2026.12.07""
+**Data stream** = one name you write to (""filebeat-8.15.0""), Elasticsearch creates the real indices behind it
+(.ds-filebeat-8.15.0-2026.12.07-000001). Filebeat 8 writes to a data stream by default.
+**ILM** (Index Lifecycle Management) = rules like "new index every day or 50 GB, delete after 30 days".
+Without it, logs are kept **forever** until the disk is full.
+]
+
+rectangle MAP #E8F8EC [
+**3. Mapping** = the type of every field (like a table schema)
+| **field** | **type** | **stored how** | **search that works** |
+| ""message"" | ""text"" | split into words, lowercased | ""failed"" finds "top-up failed" |
+| ""log.level"" | ""keyword"" | whole value, exact | only ""ERROR"" (not ""err"", not ""Error"") |
+| ""traceId"" | ""keyword"" | whole value, exact | the full 32-char id |
+| ""@timestamp"" | ""date"" | number (ms since 1970, UTC) | ranges: "last 15 minutes" |
+----
+**Rule:** ""text"" for sentences you search words in. ""keyword"" for ids and values you filter on exactly
+(""traceId"", ""userId"", ""service.name"", ""log.level""). Keywords can also be counted and grouped ("errors per service").
+**Dynamic mapping:** a new field nobody declared -> Elasticsearch guesses. A string becomes ""text"" + ""keyword"" sub-field
+(""message"" and ""message.keyword""). Filebeat installs an **index template** that declares the ECS fields up front.
+]
+
+rectangle INV #E8F1FF [
+**4. Inverted index** = why ""text"" search is fast
+Stored text is cut into **tokens** (words, lowercased) and a table **word -> documents** is built:
+""doc1: "Top-up failed"      doc2: "Wallet created"      doc7: "Payment failed"""
+| **token** | **documents** |
+| ""top"" | doc1 |
+| ""up"" | doc1 |
+| ""failed"" | doc1, doc7 |
+| ""wallet"" | doc2 |
+| ""created"" | doc2 |
+Search ""failed"" -> one lookup -> doc1, doc7. It does **not** read every line. Millions of lines, milliseconds.
+A ""keyword"" field gets the same table, but the token is the **whole value**: ""ERROR"" -> doc1, doc9.
+]
+
+rectangle CONFLICT #FFE6E6 [
+**5. Mapping conflict = log lines silently dropped**
+Line 1: ""{"amount": 100}"" -> ""amount"" mapped as **long** (fixed from now on, cannot change in this index).
+Line 2: ""{"amount": {"value":100,"currency":"USD"}}"" -> object into a long field -> **rejected**
+(""mapper_parsing_exception""). The shipper logs the error, the line is **not** in Kibana.
+**Prevent:** same field name = same type everywhere; use the ECS names; prefix our own fields.
+]
+
+DOC -down-> MAP
+MAP -down-> INV
+INV -down-> CONFLICT
+
+rectangle RUN #F3E8FF [
+**6. Running it (Compose, one node, local)**
+""discovery.type=single-node""       one node, no cluster (no other nodes to look for)
+""xpack.security.enabled=false""     no login/TLS locally (production: on, password from Vault)
+""ES_JAVA_OPTS=-Xms1g -Xmx1g""        heap: start = max, so the JVM never resizes it
+""mem_limit: 2g""                     container limit
+**Heap rule:** heap <= **50%** of the container memory. The other half = OS **file cache**:
+Lucene (the search library inside Elasticsearch) reads its index files through it. Small cache = slow search.
+----
+**Health:** ""curl localhost:9200/_cluster/health"" -> ""green"" (all OK), ""yellow"" (a **replica** copy has no
+second node to live on: normal on one node), ""red"" (some data not available).
+]
+
+rectangle DISK #FFE6E6 [
+**7. Disk watermarks** (on a laptop: the Docker Desktop VM disk)
+**85%** used: no new shards placed on this node.   **90%**: shards moved away (nowhere to go on 1 node).
+**95% (flood stage)**: indices become **read-only** -> every ""_bulk"" fails -> **no new logs**.
+Fix: free disk, then ""PUT _all/_settings {"index.blocks.read_only_allow_delete": null}"" (8.x unblocks itself once below 90%).
+]
+
+CONFLICT -down-> RUN
+RUN -down-> DISK
+
+@enduml

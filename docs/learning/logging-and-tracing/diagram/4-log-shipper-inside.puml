@@ -1,0 +1,97 @@
+@startuml 4-log-shipper-inside
+title Page 4 of 9: inside the log shipper (Filebeat as the example), and can logging slow down a request?
+
+skinparam shadowing false
+skinparam defaultFontSize 14
+skinparam rectangleBorderColor #555555
+skinparam noteBackgroundColor #FFFBE6
+skinparam noteBorderColor #C9A227
+skinparam arrowColor #333333
+top to bottom direction
+
+rectangle FILE #E8F1FF [
+**1. Docker's json-log file (on the host disk, not inside the container)**
+Docker catches the container's stdout and appends every line to a file:
+""/var/lib/docker/containers/<container-id>/<container-id>-json.log""
+----
+**Example: one line in that file** (Docker wraps our JSON line in its own JSON):
+""{"log":"{\"@timestamp\":\"2026-12-07T10:15:30.123Z\",\"log.level\":\"INFO\",\"message\":\"wallet created\"}\n",""
+"" "stream":"stdout", "time":"2026-12-07T10:15:30.124Z"}""
+----
+**Who deletes this file?**
+- ""docker stop"": file **stays**. ""docker logs"" still works (you proved this).
+- ""docker rm"" (or ""docker compose down""): file is **deleted**, lines are gone.
+- Rotation: only if configured, e.g. ""logging: options: max-size: 10m, max-file: 3"".
+  Default json-file driver has **no limit**: the file grows until the disk is full.
+]
+
+rectangle READ #FFF3E0 [
+**2. The shipper reads the file (it "tails" it)**
+The shipper container gets the folder mounted **read-only**:
+""volumes: - /var/lib/docker/containers:/var/lib/docker/containers:ro""
+It watches every ""*-json.log"" and reads only the **new** lines.
+----
+**Registry** = the shipper's own small file: "how far did I read in each log file".
+Example: ""{ "source": ".../abc123-json.log", "offset": 48213 }""  (offset = byte position)
+Shipper restarts -> reads the registry -> continues at byte 48213 -> no line lost, no line sent twice.
+The registry must be on a **volume**, otherwise a new shipper container starts from zero (sends everything again).
+]
+
+rectangle ENRICH #FFF3E0 [
+**3. The shipper cleans up and adds metadata (processors)**
+- **Unwrap**: takes our JSON out of Docker's ""log"" field and makes each key a real field.
+- **Metadata**: asks Docker "which container is abc123?" (needs ""/var/run/docker.sock"" mounted) and adds:
+  ""container.name: thoupay-backend"", ""container.image.name: ..."". (In Kubernetes: pod name, namespace.)
+- **Filter**: e.g. only ship containers with a label, drop noisy lines.
+----
+**Before:** ""{"log":"{\"message\":\"wallet created\"}\n","stream":"stdout"}""
+**After:**  ""{"message":"wallet created", "stream":"stdout", "container.name":"thoupay-backend"}""
+]
+
+rectangle SEND #FFF3E0 [
+**4. The shipper sends batches, buffers, retries**
+- **Batch**: up to e.g. 1600 lines in **one** ""POST /_bulk"" request (cheaper than 1600 requests).
+- **Queue**: lines wait in a memory queue (Filebeat default: 3200 events).
+- **Elasticsearch down**: retry with a growing pause (1 s, 2 s, 4 s ... max 60 s).
+- **Queue full**: the shipper **stops reading the file** (backpressure). Lines stay safe in the file.
+  Lines are only lost if Docker deletes the file before the shipper catches up (""docker rm"", rotation).
+]
+
+FILE -down-> READ
+READ -down-> ENRICH
+ENRICH -down-> SEND
+
+rectangle BLOCK #E8F8EC [
+**Can writing a log line make a user's request wait?**
+""log.info(...)"" runs **on the request thread** (Tomcat thread ""http-nio-8080-exec-1"").
+The time it takes depends on **where the appender writes**.
+**Appender** = the Logback part that writes the line somewhere (console, file, network).
+----
+| **A. stdout (ConsoleAppender)** | writes to a pipe, Docker reads it. Microseconds. Elasticsearch is **not involved**. |
+| **B. file (FileAppender)** | writes to local disk. Microseconds. Shipper reads the file. App must manage rotation (""logging.logback.rollingpolicy.*""). |
+| **C. network (TCP/HTTP appender)** | app sends to Logstash/Elasticsearch itself. If it is **synchronous** and the target hangs -> **request thread waits**. Good ones are **async**: own buffer + **drop lines** when full (silent log loss). |
+----
+**Async** = ""log.info"" only puts the line in a memory queue, a background thread writes it.
+Fast for the request, but lines in the queue are lost if the app crashes.
+]
+
+SEND -down-> BLOCK
+
+note right of BLOCK #FFE6E6
+  **Your setup today (design Q1):**
+  the API runs in **IntelliJ, not in Docker**.
+  Docker never sees its stdout -> no json-log file
+  -> a shipper that reads Docker files sees **nothing**.
+  Ways out: run the API in Compose,
+  or B (file) + mount that folder into the shipper.
+end note
+
+note right of READ
+  **Shipper names:**
+  **Filebeat** (Elastic, Go, ~50-100 MB RAM),
+  **Fluent Bit** (CNCF, C, ~20-50 MB),
+  **Logstash** (Elastic, JVM, ~1 GB: also
+  parses/transforms, too heavy for AC 4).
+end note
+
+@enduml

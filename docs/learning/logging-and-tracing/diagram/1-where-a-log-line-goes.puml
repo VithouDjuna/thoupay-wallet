@@ -1,5 +1,5 @@
 @startuml 1-where-a-log-line-goes
-title Page 1 of 3: where does one log line go? Every box has a real example. (WAL-0.6)
+title Page 1 of 9: where does one log line go? Every box has a real example. (WAL-0.6)
 
 skinparam shadowing false
 skinparam defaultFontSize 14

@@ -1,5 +1,5 @@
 @startuml 3-one-request-step-by-step
-title Page 3 of 3: one request, step by step (red = you decide in design.md)
+title Page 3 of 9: one request, step by step (red = you decide in design.md)
 
 skinparam shadowing false
 skinparam defaultFontSize 14

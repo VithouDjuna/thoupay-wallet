@@ -1,0 +1,70 @@
+@startuml 9-memory-profile-failures
+title Page 9 of 9: memory budget (AC 4), the Compose profile, and what breaks
+
+skinparam shadowing false
+skinparam defaultFontSize 14
+skinparam rectangleBorderColor #555555
+skinparam noteBackgroundColor #FFFBE6
+skinparam noteBorderColor #C9A227
+skinparam arrowColor #333333
+top to bottom direction
+
+rectangle MEM #E8F1FF [
+**1. Memory budget: Elasticsearch + Kibana + shipper < 2.5 GB (AC 4)**
+Each container gets a **limit** (""mem_limit: 1536m"" in Compose). Over the limit -> Docker kills it -> **OOMKilled, exit 137**.
+| **program** | **what uses memory** | **knob** | **rule** |
+| Elasticsearch (JVM) | heap + file cache + off-heap | ""ES_JAVA_OPTS=-Xms..m -Xmx..m"" | heap <= 50% of its limit, ticket: heap max 1 GB |
+| Kibana (Node.js) | V8 heap + rest | ""NODE_OPTIONS=--max-old-space-size=..."" | idles around 500-700 MB |
+| Filebeat (Go) | queue + Go runtime | ""queue.mem.events"" | ~50-100 MB |
+The split is **your design choice** (design.md table). The limits must add up to < 2.5 GB **and** each program must still start.
+----
+**Prove it:** ""docker stats --no-stream""
+- ""docker stats"": live CPU/memory per container.   ""--no-stream"": print once and exit (no live view).
+""NAME                MEM USAGE / LIMIT""
+""elasticsearch       1.12GiB / 1.5GiB""
+""kibana              612MiB / 800MiB""
+""filebeat            48MiB / 128MiB""   -> sum of usage ~1.8 GiB, sum of limits 2.4 GiB < 2.5 GB
+Paste this in the PR after a few minutes of real use (memory grows after the first searches).
+]
+
+rectangle PROF #E8F8EC [
+**2. The ""observability"" Compose profile**
+A **profile** = a tag on a service. Tagged services start only when you ask for the profile.
+""elasticsearch:""
+""  profiles: ["observability"]""
+""docker compose up -d""                            -> Postgres, Keycloak, Vault only (laptop stays light)
+""docker compose --profile observability up -d""   -> also Elasticsearch, Kibana, shipper
+- ""--profile observability"": also start services tagged with this profile.   ""-d"": run in the background.
+]
+
+rectangle FAIL #FFE6E6 [
+**3. What breaks, what the user notices, what you see (know this for design Q1 + the runbook)**
+| **failure** | **API / users** | **logs** | **you see** |
+| Elasticsearch down | nothing (API only writes stdout) | wait in file/queue, sent later | Kibana: "Unable to retrieve data"; shipper logs connection errors |
+| shipper down | nothing | stay in Docker's file, sent after restart (registry) | newest line in Kibana is old |
+| Kibana down | nothing | still stored | browser: connection refused on 5601 |
+| disk 95% full | nothing at first | **rejected**, index read-only | shipper logs ""cluster_block_exception"" |
+| mapping conflict | nothing | that line **dropped** | shipper logs ""mapper_parsing_exception"" |
+| container removed before shipped | nothing | **lost** | gap in Kibana |
+| Elasticsearch heap too small | nothing | slow / rejected | ES restarts, exit 137 or ""OutOfMemoryError"" |
+| TCP appender (option C) + ES hangs | **requests slow** or lines dropped | depends on appender | p95 latency goes up |
+**Logging is not on the request path.** Every row except the last one keeps users safe. That is what design Q1 is about.
+**Logs have no alert of their own here:** "newest line is 10 min old" needs a metric + alert (Prometheus, later ticket).
+]
+
+MEM -down-> PROF
+PROF -down-> FAIL
+
+note right of PROF
+  **Ports:**
+  Elasticsearch ""9200"" (HTTP API)
+  Kibana ""5601"" (web UI)
+  Filebeat: no port (it only sends)
+  ----
+  **Version rule:** Elasticsearch, Kibana
+  and Filebeat use the **same version**
+  (e.g. all ""8.15.0""). Kibana refuses to
+  start against a newer Elasticsearch.
+end note
+
+@enduml

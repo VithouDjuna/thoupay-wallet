@@ -1,0 +1,74 @@
+@startuml 6-kibana
+title Page 6 of 9: Kibana: data view, searching with KQL, time zones, creating the data view by script
+
+skinparam shadowing false
+skinparam defaultFontSize 14
+skinparam rectangleBorderColor #555555
+skinparam noteBackgroundColor #FFFBE6
+skinparam noteBorderColor #C9A227
+skinparam arrowColor #333333
+top to bottom direction
+
+rectangle WHAT #E8F8EC [
+**1. What Kibana is**
+A web app (Node.js) on ""http://localhost:5601"". It stores **no** logs.
+Every search you type becomes an HTTP query to Elasticsearch (""POST /<index>/_search"").
+Kibana keeps its **own settings** (data views, saved searches, dashboards) in Elasticsearch, in hidden .kibana* indices.
+Kibana needs Elasticsearch to start: env ""ELASTICSEARCH_HOSTS=http://elasticsearch:9200"".
+]
+
+rectangle DV #E8F8EC [
+**2. Data view** (old name: "index pattern") = "which indices to search, and which field is the time"
+| **name** | ""ThouPay logs"" |
+| **index pattern** | ""filebeat-*"" (matches ""filebeat-8.15.0"" and every new backing index) |
+| **time field** | ""@timestamp"" (drives the time picker "Last 15 minutes") |
+No data view = Discover shows "You have data in Elasticsearch. Now, create a data view." and nothing else.
+]
+
+rectangle SCRIPT #FFE6E6 [
+**3. Ticket rule: the data view is created automatically, not by clicking**
+Clicks are lost with the volume, and the next developer has to know them. A script is repeatable.
+**Kibana API** (one HTTP call, Kibana 8.x):
+""curl -X POST http://localhost:5601/api/data_views/data_view \""
+""  -H "kbn-xsrf: true" -H "Content-Type: application/json" \""
+""  -d '{"data_view":{"name":"ThouPay logs","title":"filebeat-*","timeFieldName":"@timestamp"}}'""
+- ""-X POST"": create something.   ""-H "kbn-xsrf: true""": Kibana refuses API writes without this header (CSRF protection).
+- ""title"" = the index pattern, ""timeFieldName"" = the time field.
+Runs twice -> second call answers **"Duplicate data view"** (409-like error). The script must accept that (**idempotent**).
+**Where it can run:** a one-shot container in Compose (""image: curlimages/curl"", ""depends_on: kibana: condition: service_healthy"",
+""restart: "no"""). Kibana takes ~30-60 s to start: call too early = connection refused. (Which way: your design choice.)
+]
+
+rectangle KQL #E8F1FF [
+**4. Searching in Discover with KQL** (Kibana Query Language)
+| ""traceId : "4bf92f3577b34da6a3ce929d0e0e4736""" | all lines of one request (AC 1) |
+| ""log.level : "ERROR" and service.name : "thoupay-backend""" | all errors of our API |
+| ""message : failed"" | lines with the **word** failed (text field) |
+| ""log.level : (ERROR or WARN)"" | two values |
+| ""not log.logger : *HealthIndicator*"" | hide noisy lines |
+| ""message : eyJ*"" | lines with a word **starting** with ""eyJ"" (a JWT token!) -> AC 3 check |
+Plus the **time picker** (top right): "Last 15 minutes". A line outside that range is not shown, even if it matches.
+]
+
+rectangle TZ #FFF3E0 [
+**5. Time zones (AC 2: timestamp in UTC)**
+Stored: ""@timestamp: "2026-12-07T10:15:30.123Z""" (""Z"" = UTC, always).
+Shown: Kibana converts to **your browser's** time zone (Phnom Penh = UTC+7 -> ""Dec 7, 17:15:30.123"").
+Same moment, two spellings. Store UTC, let the screen convert. Never write local time without an offset into logs:
+""2026-12-07 17:15:30"" from a server in another zone = 7 hours wrong in Kibana, lines appear "in the future" or missing.
+]
+
+WHAT -down-> DV
+DV -down-> SCRIPT
+SCRIPT -down-> KQL
+KQL -down-> TZ
+
+note right of DV
+  **Saved search** = a KQL query + columns
+  you saved (e.g. "API errors").
+  **Dashboard** = charts on top of searches
+  (e.g. "errors per minute").
+  Not needed for WAL-0.6.
+end note
+
+@enduml
