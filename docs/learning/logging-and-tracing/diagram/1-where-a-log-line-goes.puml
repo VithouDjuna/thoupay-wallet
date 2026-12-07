@@ -1,0 +1,62 @@
+@startuml 1-where-a-log-line-goes
+title Page 1 of 3: where does one log line go? (WAL-0.6)
+
+skinparam shadowing false
+skinparam defaultFontSize 14
+skinparam rectangleBorderColor #555555
+skinparam noteBackgroundColor #FFFBE6
+skinparam noteBorderColor #C9A227
+skinparam arrowColor #333333
+top to bottom direction
+
+rectangle "**1. Our Java code**\n\n//log.info(\"Returning profile\");//" as CODE #E8F1FF
+
+rectangle "**2. stdout (standard output)**\n\nThe normal text output of a program.\nToday our API runs in IntelliJ: stdout = the text in the **Run** window.\nIf a program runs in a Docker container, Docker saves its stdout\nand you read it with //docker logs <container>//\n(try: //docker logs thoupay-auth// = Keycloak's stdout)" as OUT #E8F1FF
+
+rectangle "**3. Log shipper**\n\nA second, small program running in its own container.\nIts only job: read new log lines and send them on.\nExamples: //Filebeat//, //Fluent Bit//, //Logstash//" as SH #FFF3E0
+
+rectangle "**4. Elasticsearch**\n\nA database made for **searching** text.\nEvery log line is saved as one JSON document.\nNo screen, only an HTTP API on //localhost:9200//" as ES #E8F8EC
+
+rectangle "**5. Kibana**\n\nA web page in your browser: //localhost:5601//\nYou type a search, Kibana asks Elasticsearch,\nand shows the matching log lines." as KB #E8F8EC
+
+actor "You\n(debugging a bug)" as DEV
+
+CODE -down-> OUT : Spring Boot writes\nthe line as text
+OUT -down-> SH : shipper reads\nthe new lines
+SH -down-> ES : shipper sends\nthe lines (HTTP)
+ES -down-> KB : Kibana asks\n"which lines match?"
+KB -down-> DEV : you see the lines
+
+note right of OUT
+  **Problem without steps 3 to 5:**
+  - //docker logs// shows only **one** container
+  - lines are **gone** when the container is deleted
+  - you can only scroll or //grep//, no real search
+  - later in Kubernetes we run many copies (pods)
+    of the API, each with its own stdout
+end note
+
+note right of SH
+  **Why a separate program?**
+  Our API only writes to stdout. It does not
+  know Elasticsearch exists. If Elasticsearch
+  is slow or down, the **shipper** waits and
+  retries, not our API.
+  (Which shipper and how: your design choice.)
+end note
+
+note right of ES
+  **Why not save logs in Postgres?**
+  Postgres is made for exact rows (wallets, money).
+  Elasticsearch is made for "find every line that
+  contains this word or this id" over millions of lines.
+end note
+
+note right of KB
+  Elasticsearch alone has no user screen.
+  Kibana **is** the screen for it.
+  Together with a shipper this is called
+  **ELK** (Elasticsearch, Logstash, Kibana).
+end note
+
+@enduml

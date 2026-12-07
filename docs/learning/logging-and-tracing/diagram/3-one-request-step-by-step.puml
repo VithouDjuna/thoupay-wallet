@@ -1,0 +1,66 @@
+@startuml 3-one-request-step-by-step
+title Page 3 of 3: one request, step by step (red = you decide in design.md)
+
+skinparam shadowing false
+skinparam defaultFontSize 14
+skinparam noteBackgroundColor #FFFBE6
+skinparam noteBorderColor #C9A227
+skinparam sequenceGroupBorderColor #888888
+
+actor "Browser" as C
+participant "Spring Boot API\nlocalhost:8080" as API
+participant "stdout\n(IntelliJ Run window\nor docker logs)" as OUT
+participant "Log shipper" as SH
+database "Elasticsearch\nlocalhost:9200" as ES
+participant "Kibana\nlocalhost:5601" as KB
+actor "You" as DEV
+
+C -> API : 1. GET /api/v1/me\n//Authorization: Bearer <JWT token>//
+activate API
+API -> API : 2. Micrometer Tracing creates\ntraceId = 4bf92f35...
+API -> OUT : 3. JSON log line (traceId = 4bf92f35...)
+API -> OUT : 4. JSON log line (traceId = 4bf92f35...)
+API --> C : 5. 200 OK
+deactivate API
+
+note right of C #FFE6E6
+  **Decide:** send the traceId back to the browser
+  (a response header, and the 401/403 error body)
+  so a user can tell support "my id is 4bf92f35..."?
+end note
+
+note left of OUT #FFE6E6
+  **AC 3:** the JWT token from step 1
+  must **never** be in a log line.
+  How do you prove it?
+end note
+
+SH -> OUT : 6. read new lines
+SH -> ES : 7. send lines
+ES --> SH : OK
+
+note over SH, ES #FFE6E6
+  **Decide:** how lines get from the API to Elasticsearch:
+  A. API -> stdout -> shipper reads Docker's logs -> Elasticsearch
+  B. API -> a log file -> shipper reads the file -> Elasticsearch
+  C. API sends lines itself over the network -> Elasticsearch
+  For each: **if Elasticsearch is down, what happens to the API?**
+  Can writing a log line make a user's request wait?
+  Careful: today the API runs in **IntelliJ, not in Docker**.
+  A shipper that reads Docker's logs will not see it.
+end note
+
+DEV -> KB : 8. search traceId = 4bf92f35...
+KB -> ES : 9. query
+ES --> KB : the 2 lines
+KB --> DEV : 10. you see that request's lines (AC 1)
+
+note right of KB
+  Kibana must know which logs to search
+  (a **data view**). Ticket rule: created
+  by a script, never by clicking.
+  **AC 4:** Elasticsearch + Kibana + shipper
+  under 2.5 GB memory.
+end note
+
+@enduml

@@ -1,0 +1,31 @@
+@startuml 2-why-json-and-traceid
+title Page 2 of 3: why JSON, and why a traceId?
+
+skinparam shadowing false
+skinparam defaultFontSize 14
+skinparam rectangleBorderColor #555555
+skinparam noteBackgroundColor #FFFBE6
+skinparam noteBorderColor #C9A227
+skinparam arrowColor #333333
+top to bottom direction
+
+rectangle "**Today: plain text log line**\n\n//2026-12-07 10:15:30 INFO  c.t.identity.MeController : Returning profile//\n\nA person can read it. A search tool cannot tell\nwhich part is the time, the level or the message." as TXT #FFE6E6
+
+rectangle "**After WAL-0.6: JSON log line**\n\n//{ \"@timestamp\": \"2026-12-07T10:15:30.123Z\",//\n//  \"log.level\": \"INFO\",//\n//  \"log.logger\": \"c.t.identity.MeController\",//\n//  \"message\": \"Returning profile\",//\n//  \"traceId\": \"4bf92f35...\", \"spanId\": \"00f067aa...\",//\n//  \"service.name\": \"thoupay-backend\" }//\n\nEvery part has a name (a **field**).\nElasticsearch can search one field: //traceId = \"4bf92f35...\"//" as JSON #E8F8EC
+
+TXT -down-> JSON : one property in application.yml\n//logging.structured.format.console: ecs//\n(ECS = Elastic Common Schema = standard field names)
+
+rectangle "**The problem traceId solves**\n\n3 users call the API **at the same time**. Their lines are mixed in stdout:\n\n//10:15:30.101  traceId=AAA  Request GET /me//\n//10:15:30.102  traceId=BBB  Request GET /me//\n//10:15:30.105  traceId=AAA  Loading profile//\n//10:15:30.106  traceId=CCC  Request GET /me//\n//10:15:30.109  traceId=BBB  ERROR profile not found//   <- user B complains\n//10:15:30.110  traceId=AAA  Returning profile//\n\nWithout traceId: which lines belong to user B? You cannot know.\nWith traceId: search //traceId = BBB// and get **only** B's 2 lines." as MIX #E8F1FF
+
+JSON -down-> MIX
+
+note right of MIX
+  **traceId** = one random id for **one whole request**.
+  Created when the request arrives, added to every log line
+  written while that request runs.
+  **spanId** = id of **one step** inside that request
+  (for example the DB call). One traceId, several spanIds.
+  The library that creates them: **Micrometer Tracing**.
+end note
+
+@enduml
