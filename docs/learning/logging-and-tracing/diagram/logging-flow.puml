@@ -1,0 +1,113 @@
+@startuml logging-flow
+title ThouPay logging: one request, from log line to Kibana (WAL-0.6)\nThis diagram grows: every new logging/tracing idea is added here.
+
+skinparam shadowing false
+skinparam defaultFontSize 13
+skinparam noteBackgroundColor #FFFBE6
+skinparam noteBorderColor #C9A227
+skinparam sequenceGroupBorderColor #888888
+
+actor "Client\n//(browser or curl)//" as C
+participant "Spring Boot API\n//(our backend)//\nlocalhost:8080" as API
+participant "Container stdout\n//(docker logs)//" as OUT
+participant "Log shipper\n//(design choice)//" as SH
+database "Elasticsearch\n//(stores + indexes logs)//\nlocalhost:9200" as ES
+participant "Kibana\n//(search UI)//\nlocalhost:5601" as KB
+actor "Developer\n//(on call)//" as DEV
+
+note over C, DEV
+  **What this diagram shows**
+  One HTTP request to our API writes several log lines. WAL-0.6 makes each line **JSON**,
+  stamps it with the same **traceId**, sends it to **Elasticsearch**, and lets us search it in **Kibana**.
+
+  **How to read:** top to bottom. Full arrow = a call or a write. Dotted arrow = the response.
+  **Red notes = open design questions** you answer in //design.md//.
+end note
+
+== Part 1: the request gets a traceId ==
+
+C -> API : GET /api/v1/me\n//Authorization: Bearer eyJhbGciOi...//
+activate API
+note right of API
+  **Micrometer Tracing** (OpenTelemetry bridge) runs at the start of the request:
+  - creates a **traceId** (one id for the whole request, 32 hex chars)
+  - creates a **spanId** (one id for one step inside it, 16 hex chars)
+  - puts both into the **MDC** (Mapped Diagnostic Context): a per-thread map
+    that the logging library adds to every log line written on this thread
+  If the request already has a //traceparent// header, it reuses that traceId.
+end note
+
+== Part 2: every log line is JSON and carries the traceId ==
+
+API -> OUT : log line 1 (JSON)
+API -> OUT : log line 2 (JSON)
+API -> OUT : log line 3 (JSON)
+note right of OUT
+  One line = one JSON object (format **ECS** = Elastic Common Schema).
+  AC 2 needs at least these fields:
+  | **field** | **example** |
+  | timestamp (UTC) | 2026-12-07T10:15:30.123Z |
+  | level | INFO |
+  | logger | c.t.identity.MeController |
+  | message | Returning profile |
+  | traceId | 4bf92f3577b34da6a3ce929d0e0e4736 |
+  | spanId | 00f067aa0ba902b7 |
+  | service name | thoupay-backend |
+end note
+
+note left of API #FFE6E6
+  **AC 3: never log secrets**
+  The //Authorization// header and the full JWT token
+  must **never** appear in any log line. How do you prove it?
+end note
+
+API --> C : 200 OK
+deactivate API
+
+note right of C #FFE6E6
+  **Design question:** do we send the traceId back to the client
+  (for example a //traceparent// or //X-Trace-Id// response header,
+  and in the 401/403 //problem+json// body from WAL-0.5)
+  so a user can quote it to support?
+end note
+
+== Part 3: logs travel to Elasticsearch ==
+
+note over API, ES #FFE6E6
+  **Main design question: how do logs get from the app to Elasticsearch?**
+  | **option** | **path** |
+  | A. container stdout + shipper | app -> stdout -> shipper reads docker logs -> Elasticsearch |
+  | B. file + shipper | app -> log file on a volume -> shipper reads file -> Elasticsearch |
+  | C. app sends directly | app -> TCP/HTTP appender -> Logstash or Elasticsearch |
+
+  For each option, answer:
+  - **If Elasticsearch is down, what happens to the app?**
+  - **Can writing a log line block a request thread?**
+  - Are log lines lost, or buffered and sent later?
+end note
+
+SH -> OUT : read new log lines
+SH -> ES : bulk write (many lines in one call)
+ES --> SH : OK
+note right of ES
+  Elasticsearch stores each line as a **document** in an **index**
+  (for example //logs-thoupay-2026.12.07//) and indexes every field,
+  so a search by traceId is fast.
+  **AC 4:** Elasticsearch + Kibana + shipper < **2.5 GB** memory.
+  Elasticsearch heap capped at **1 GB** (ticket scope).
+end note
+
+== Part 4: find all lines of one request ==
+
+DEV -> KB : search //traceId : "4bf92f3577b34da6a3ce929d0e0e4736"//
+KB -> ES : query
+ES --> KB : matching documents
+KB --> DEV : log lines 1, 2, 3 of that one request
+note right of KB
+  Kibana needs a **data view** (which indexes to search,
+  which field is the time). Ticket rule: created **automatically**
+  (script or API call at startup), never clicked by hand.
+  **AC 1:** one traceId -> all log lines of that request.
+end note
+
+@enduml
