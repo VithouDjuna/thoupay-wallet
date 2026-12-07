@@ -27,12 +27,26 @@ note right of C #FFE6E6
   **Decide:** send the traceId back to the browser
   (a response header, and the 401/403 error body)
   so a user can tell support "my id is 4bf92f35..."?
+  ----
+  **Example** of what the browser would receive:
+  ""HTTP/1.1 401 Unauthorized""
+  ""X-Trace-Id: 4bf92f3577b34da6a3ce929d0e0e4736""
+  ""{ "title": "Unauthorized", "status": 401,""
+  ""  "traceId": "4bf92f3577b34da6a3ce929d0e0e4736" }""
+  Support pastes that id into Kibana -> finds the lines.
 end note
 
 note left of OUT #FFE6E6
   **AC 3:** the JWT token from step 1
   must **never** be in a log line.
   How do you prove it?
+  ----
+  **Bad example** (must never happen):
+  ""DEBUG ... headers: {Authorization=Bearer eyJhbGciOiJSUzI1NiJ9...}""
+  Anyone who can open Kibana could copy this token
+  and call the API **as that user**.
+  **Good example:**
+  ""INFO ... GET /api/v1/me user=42 status=200""
 end note
 
 SH -> OUT : 6. read new lines
@@ -44,6 +58,9 @@ note over SH, ES #FFE6E6
   A. API -> stdout -> shipper reads Docker's logs -> Elasticsearch
   B. API -> a log file -> shipper reads the file -> Elasticsearch
   C. API sends lines itself over the network -> Elasticsearch
+  **Example of the risk with C:** Elasticsearch is down, the API tries to send
+  each log line over the network and waits 5 s for an answer -> every user
+  request now takes 5 s longer, only because **logging** is broken.
   For each: **if Elasticsearch is down, what happens to the API?**
   Can writing a log line make a user's request wait?
   Careful: today the API runs in **IntelliJ, not in Docker**.

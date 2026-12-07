@@ -1,5 +1,5 @@
 @startuml 1-where-a-log-line-goes
-title Page 1 of 3: where does one log line go? (WAL-0.6)
+title Page 1 of 3: where does one log line go? Every box has a real example. (WAL-0.6)
 
 skinparam shadowing false
 skinparam defaultFontSize 14
@@ -9,39 +9,98 @@ skinparam noteBorderColor #C9A227
 skinparam arrowColor #333333
 top to bottom direction
 
-rectangle "**1. Our Java code**\n\n//log.info(\"Returning profile\");//" as CODE #E8F1FF
+rectangle CODE #E8F1FF [
+**1. Our Java code**
+The code calls the logger. Nothing is sent anywhere yet.
+----
+**Example** (a controller in our API):
+""private static final Logger log = LoggerFactory.getLogger(MeController.class);""
+""log.info("Returning profile for user {}", userId);""
+]
 
-rectangle "**2. stdout (standard output)**\n\nThe normal text output of a program.\nToday our API runs in IntelliJ: stdout = the text in the **Run** window.\nIf a program runs in a Docker container, Docker saves its stdout\nand you read it with //docker logs <container>//\n(try: //docker logs thoupay-auth// = Keycloak's stdout)" as OUT #E8F1FF
+rectangle OUT #E8F1FF [
+**2. stdout (standard output)**
+Every program has one "text output". Whatever it prints goes there.
+Our API runs in IntelliJ, so stdout = the text you see in the **Run** window.
+----
+**Example: what you see in the IntelliJ Run window**
+""2026-12-07T10:15:30.123Z  INFO 1234 --- [nio-8080-exec-1] c.t.identity.MeController : Returning profile for user 42""
+""2026-12-07T10:15:30.456Z  WARN 1234 --- [nio-8080-exec-2] c.t.identity.MeController : Token expired""
+----
+**Example: same idea for a program in Docker** (Keycloak runs in Docker):
+""> docker logs thoupay-auth""
+""2026-12-07 10:10:01,234 INFO  [io.quarkus] Keycloak 26.0 started in 12.3s""
+Docker saved Keycloak's stdout, ""docker logs"" prints it back to you.
+]
 
-rectangle "**3. Log shipper**\n\nA second, small program running in its own container.\nIts only job: read new log lines and send them on.\nExamples: //Filebeat//, //Fluent Bit//, //Logstash//" as SH #FFF3E0
+rectangle SH #FFF3E0 [
+**3. Log shipper**
+A second, small program in its own container. Its only job:
+read new log lines, send them to Elasticsearch, remember where it stopped.
+Real names: **Filebeat**, **Fluent Bit**, **Logstash**.
+----
+**Example: what it does every second**
+1. read new lines:  ""{"message":"Returning profile for user 42", "traceId":"AAA", ...}""
+2. send them in one HTTP call to Elasticsearch:
+""   POST http://elasticsearch:9200/_bulk""
+""   { "create": { "_index": "logs-thoupay" } }""
+""   { "@timestamp":"2026-12-07T10:15:30.123Z", "message":"Returning profile for user 42", "traceId":"AAA" }""
+3. Elasticsearch answers ""200 OK"" -> the shipper notes "sent up to line 2"
+   Elasticsearch down -> the shipper keeps the lines and tries again later
+]
 
-rectangle "**4. Elasticsearch**\n\nA database made for **searching** text.\nEvery log line is saved as one JSON document.\nNo screen, only an HTTP API on //localhost:9200//" as ES #E8F8EC
+rectangle ES #E8F8EC [
+**4. Elasticsearch**
+A database made for **searching** text. One log line = one **document** (a JSON object).
+Documents live in an **index** (like a table), e.g. ""logs-thoupay"".
+It has no screen. You talk to it with HTTP on ""localhost:9200"".
+----
+**Example: ask it "all lines of request AAA"** (you can type this in a terminal)
+""> curl http://localhost:9200/logs-thoupay/_search?q=traceId:AAA""
+**Answer** (shortened):
+""{ "hits": { "total": 2, "hits": [""
+""   { "_source": { "message": "Request GET /api/v1/me",          "traceId": "AAA" } },""
+""   { "_source": { "message": "Returning profile for user 42", "traceId": "AAA" } } ] } }""
+]
 
-rectangle "**5. Kibana**\n\nA web page in your browser: //localhost:5601//\nYou type a search, Kibana asks Elasticsearch,\nand shows the matching log lines." as KB #E8F8EC
+rectangle KB #E8F8EC [
+**5. Kibana**
+A web app for humans. Open ""http://localhost:5601"" in your browser.
+It sends the same kind of search as the curl above, and shows the answer as a table.
+----
+**Example: the Kibana "Discover" page**
+""Search: [ traceId : "AAA"                           ]  [Last 15 minutes]""
+""+--------------------------+-------+---------------------------------+---------+""
+""| @timestamp               | level | message                         | traceId |""
+""+--------------------------+-------+---------------------------------+---------+""
+""| Dec 7, 10:15:30.101      | INFO  | Request GET /api/v1/me          | AAA     |""
+""| Dec 7, 10:15:30.123      | INFO  | Returning profile for user 42   | AAA     |""
+""+--------------------------+-------+---------------------------------+---------+""
+]
 
 actor "You\n(debugging a bug)" as DEV
 
-CODE -down-> OUT : Spring Boot writes\nthe line as text
-OUT -down-> SH : shipper reads\nthe new lines
-SH -down-> ES : shipper sends\nthe lines (HTTP)
-ES -down-> KB : Kibana asks\n"which lines match?"
-KB -down-> DEV : you see the lines
+CODE -down-> OUT : Spring Boot prints\nthe line
+OUT -down-> SH : the shipper reads\nnew lines
+SH -down-> ES : the shipper sends them\n(HTTP POST /_bulk)
+ES -down-> KB : Kibana searches\n(HTTP GET /_search)
+KB -down-> DEV : you read the result\nin your browser
 
 note right of OUT
-  **Problem without steps 3 to 5:**
-  - //docker logs// shows only **one** container
-  - lines are **gone** when the container is deleted
-  - you can only scroll or //grep//, no real search
-  - later in Kubernetes we run many copies (pods)
-    of the API, each with its own stdout
+  **Problem if we stop at step 2:**
+  - the Run window / docker logs shows **one** program only
+  - restart IntelliJ or delete the container: lines are **gone**
+  - you can only scroll or Ctrl+F, no search like "only ERROR
+    lines of user 42 between 10:00 and 10:20"
+  - in Kubernetes later: 3 copies of the API = 3 separate stdouts
 end note
 
 note right of SH
   **Why a separate program?**
-  Our API only writes to stdout. It does not
-  know Elasticsearch exists. If Elasticsearch
-  is slow or down, the **shipper** waits and
-  retries, not our API.
+  Our API only prints to stdout. It does not know
+  Elasticsearch exists. If Elasticsearch is slow
+  or down, the **shipper** waits, not our API,
+  so users don't wait either.
   (Which shipper and how: your design choice.)
 end note
 
@@ -49,14 +108,15 @@ note right of ES
   **Why not save logs in Postgres?**
   Postgres is made for exact rows (wallets, money).
   Elasticsearch is made for "find every line that
-  contains this word or this id" over millions of lines.
+  contains this word or this id" in millions of lines,
+  in milliseconds.
 end note
 
 note right of KB
-  Elasticsearch alone has no user screen.
-  Kibana **is** the screen for it.
-  Together with a shipper this is called
-  **ELK** (Elasticsearch, Logstash, Kibana).
+  **ELK** = Elasticsearch + Logstash + Kibana,
+  the 3 tools of this stack. Today "Logstash" is often
+  replaced by a lighter shipper (Filebeat, Fluent Bit),
+  but people still say "ELK".
 end note
 
 @enduml
