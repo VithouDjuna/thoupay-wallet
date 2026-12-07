@@ -1,0 +1,65 @@
+@startuml 4b-can-logging-slow-a-request
+title Page 4b of 9: can writing a log line make a user's request slow?
+
+skinparam shadowing false
+skinparam defaultFontSize 14
+skinparam rectangleBorderColor #555555
+skinparam noteBackgroundColor #FFFBE6
+skinparam noteBorderColor #C9A227
+skinparam arrowColor #333333
+top to bottom direction
+
+rectangle START #E8F1FF [
+**The fact to start from**
+""log.info("wallet created")"" runs **on the request thread** (""http-nio-8080-exec-1"").
+The user waits until this line is written.
+So the question is: **where is the line written, and how long does that take?**
+----
+**Appender** = the Logback part that writes the line somewhere. You choose it in config.
+]
+
+rectangle A #E8F8EC [
+**A. stdout (ConsoleAppender)**
+Writes the line to stdout. Docker saves it in the log file. Filebeat sends it later.
+Time: **microseconds**. Elasticsearch is not involved at all.
+Elasticsearch down -> user notices **nothing**.
+]
+
+rectangle B #E8F8EC [
+**B. file (FileAppender)**
+Writes the line to a file on local disk, e.g. ""logs/app.log"". Filebeat reads that file.
+Time: **microseconds**. Elasticsearch is not involved.
+Extra work: the app must delete old files (""logging.logback.rollingpolicy.max-file-size"").
+Works also when the API runs in **IntelliJ** (mount the ""logs/"" folder into Filebeat).
+]
+
+rectangle C #FFE6E6 [
+**C. network (TCP or HTTP appender)**
+The app opens a connection to Logstash/Elasticsearch and sends the line itself.
+**Synchronous** version: Elasticsearch hangs -> ""log.info"" waits -> **the user waits**.
+**Asynchronous** version: ""log.info"" puts the line in a memory queue, a background thread sends it.
+Fast for the user, but queue full or app crash -> **lines are dropped**, often without any warning.
+]
+
+START -down-> A
+START -down-> B
+START -down-> C
+A -[hidden]right-> B
+B -[hidden]right-> C
+
+note bottom of C
+  **Why most teams pick A or B:** logging should never be able
+  to slow down or break a payment. The app only writes locally,
+  everything after that is the shipper's job.
+end note
+
+note right of B #FFE6E6
+  **Your setup today (design Q1):**
+  the API runs in IntelliJ, not in Docker.
+  -> with A, Docker never sees the lines
+  -> Filebeat sends nothing.
+  Ways out: run the API in Compose (A),
+  or write a file + mount it (B).
+end note
+
+@enduml

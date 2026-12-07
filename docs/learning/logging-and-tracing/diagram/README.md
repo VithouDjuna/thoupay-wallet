@@ -7,7 +7,8 @@ Read the pages in number order. Open a `.puml` in IntelliJ (PlantUML plugin) to 
 | 1 | `1-where-a-log-line-goes.puml` | The whole path: code → stdout → shipper → Elasticsearch → Kibana, with an example at every step. |
 | 2 | `2-why-json-and-traceid.puml` | Plain text vs JSON log lines, ECS field names, the problem a traceId solves. |
 | 3 | `3-one-request-step-by-step.puml` | One request from browser to Kibana; the design decisions marked red. |
-| 4 | `4-log-shipper-inside.puml` | Docker's json-log file, registry/offset, metadata, batching, backpressure; can logging block a request thread (stdout vs file vs network appender). |
+| 4 | `4-log-shipper-inside.puml` | Filebeat step by step as a timeline: Docker log file, offset + registry, cleaning a line, sending, Elasticsearch down, restart, when lines are lost. |
+| 4b | `4b-can-logging-slow-a-request.puml` | Can logging block a request thread: stdout vs file vs network appender; the IntelliJ problem (design Q1). |
 | 5 | `5-elasticsearch-inside.puml` | Document, index, data stream, ILM, mapping (text vs keyword), inverted index, mapping conflicts, heap rule, health, disk watermarks. |
 | 6 | `6-kibana.puml` | Data view, creating it by API (idempotent), KQL searches, UTC vs browser time zone. |
 | 7 | `7-traceid-how-it-works.puml` | Micrometer Tracing + OpenTelemetry bridge, span, MDC, `traceparent`, where the traceId is missing, returning it to the client. |
